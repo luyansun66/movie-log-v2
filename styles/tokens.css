@@ -1,0 +1,38 @@
+:root {
+  color-scheme: light;
+  font: 100%/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+  font-optical-sizing: auto;
+  --page-bg: #FBFBFC;
+  --ink: #17181c;
+  --muted: #666b76;
+  --subtle: #8e929d;
+  --surface: #ffffff;
+  --surface-raised: #f1f3f7;
+  --accent: #e6efff;
+  --accent-strong: #2f7bf6;
+  --hairline: rgba(17,24,39,.11);
+  --glass: rgba(255,255,255,.72);
+  --glass-edge: rgba(255,255,255,.9);
+  --danger: #c93642;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --nav-height: clamp(56px, 15.2vw, 64px);
+  --ease-out: cubic-bezier(.2,.78,.2,1);
+  background: var(--page-bg);
+  color: var(--ink);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* { box-sizing: border-box; }
+html, body { min-width: 320px; min-height: 100%; margin: 0; }
+/* iOS standalone can report a viewport one status-bar shorter than the screen (WebKit 301108).
+   Let the root reach the physical screen height so the fixed bottom bar lands on the real bottom edge. */
+@media (display-mode: standalone) { html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px))); } }
+body { min-height: 100svh; overscroll-behavior: none; background: var(--page-bg); }
+button, input, textarea, select { font: inherit; }
+button { color: inherit; }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
+::selection { color: #08090b; background: #d9e2ff; }

@@ -1,0 +1,12 @@
+{
+  "id": "./",
+  "name": "幕间 · 电影档案",
+  "short_name": "幕间",
+  "description": "用海报整理电影档案，回看每一次观影。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FBFBFC",
+  "theme_color": "#FBFBFC"
+}

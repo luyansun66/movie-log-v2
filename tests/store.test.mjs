@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createArchiveStore, MODERN_DB_NAME, MODERN_FALLBACK_KEY } from '../src/store.js';
+import { projectHistory } from '../src/model.js';
+
+function memoryStorage() {
+  const values = new Map();
+  return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)) };
+}
+
+test('modern storage uses dedicated archive and fallback identifiers', () => {
+  assert.equal(MODERN_DB_NAME, 'mujian-modern-archive-v1');
+  assert.equal(MODERN_FALLBACK_KEY, 'mujian-modern-archive-fallback-v1');
+});
+
+test('films, viewings, and manual order persist through the isolated fallback', async () => {
+  const localStorage = memoryStorage();
+  const store = createArchiveStore({ indexedDB: null, localStorage });
+  await store.saveFilm({ id: 'f1', title: 'Arrival', sortOrder: 0 });
+  await store.saveFilm({ id: 'f2', title: 'Dune', sortOrder: 1 });
+  await store.saveViewing({ id: 'v1', filmId: 'f1', watchedOn: '2026-12-18' });
+  await store.saveArchiveOrder(['f2', 'f1']);
+  const restored = createArchiveStore({ indexedDB: null, localStorage });
+  assert.deepEqual((await restored.listFilms()).map(film => [film.id, film.sortOrder]), [['f1', 1], ['f2', 0]]);
+  assert.equal((await restored.listViewings())[0].filmId, 'f1');
+});
+
+test('versioned backup round trips and rejects legacy shapes before writing', async () => {
+  const store = createArchiveStore({ indexedDB: null, localStorage: memoryStorage() });
+  await store.saveFilm({ id: 'f1', title: 'Arrival' });
+  await store.saveViewing({ id: 'v1', filmId: 'f1', watchedOn: '2026-12-18' });
+  const backup = await store.exportBackup();
+  assert.equal(backup.format, 'mujian-modern-archive');
+  const target = createArchiveStore({ indexedDB: null, localStorage: memoryStorage() });
+  await target.importBackup(backup, { mode: 'replace' });
+  assert.equal((await target.listFilms())[0].title, 'Arrival');
+  await assert.rejects(target.importBackup({ works: [{ id: 'legacy' }] }), /备份格式/);
+  assert.equal((await target.listFilms()).length, 1);
+});
+
+test('deleting a viewing keeps its film while deleting a film removes its own records', async () => {
+  const store = createArchiveStore({ indexedDB: null, localStorage: memoryStorage() });
+  await store.saveFilm({ id: 'f1', title: 'Arrival' });
+  await store.saveViewing({ id: 'v1', filmId: 'f1', watchedOn: '2026-12-18' });
+  await store.deleteViewing('v1');
+  assert.equal((await store.listFilms()).length, 1);
+  assert.equal((await store.listViewings()).length, 0);
+  await store.saveViewing({ id: 'v2', filmId: 'f1', watchedOn: '2026-12-18' });
+  await store.deleteFilm('f1');
+  assert.equal((await store.listFilms()).length, 0);
+  assert.equal((await store.listViewings()).length, 0);
+});
+
+test('moving a viewing to an earlier date preserves its content and updates history after reopening', async () => {
+  const localStorage = memoryStorage();
+  const store = createArchiveStore({ indexedDB: null, localStorage });
+  const viewing = { id: 'v1', filmId: 'f1', watchedOn: '2024-02-25', createdAt: '2024-02-25T12:00:00Z', rating: 4.5, reflection: '散场后', companions: '小林', place: '影院' };
+  await store.saveFilmAndFirstViewing({ id: 'f1', title: '电影一' }, viewing);
+  await store.saveViewing({ id: 'v2', filmId: 'f1', watchedOn: '2024-02-10' });
+  await store.saveFilmAndFirstViewing({ id: 'f2', title: '电影二' }, { id: 'v3', filmId: 'f2', watchedOn: '2024-02-15' });
+  const updated = { ...viewing, watchedOn: '2024-02-01' };
+  await store.saveViewing(updated);
+  const reopened = createArchiveStore({ indexedDB: null, localStorage });
+  const records = await reopened.listViewings();
+  assert.equal(records.length, 3);
+  assert.deepEqual(records.find(record => record.id === 'v1'), updated);
+  assert.deepEqual(projectHistory(await reopened.listFilms(), records).map(item => item.latestViewing.id), ['v3', 'v2']);
+});
+
+test('saving a film with its first viewing writes both records together', async () => {
+  const localStorage = memoryStorage();
+  const store = createArchiveStore({ indexedDB: null, localStorage });
+  await store.saveFilmAndFirstViewing({ id: 'f2', title: 'Arrival' }, { id: 'v2', filmId: 'f2', watchedOn: '2026-12-18' });
+  assert.equal((await store.listFilms()).length, 1);
+  assert.equal((await store.listViewings()).length, 1);
+  await assert.rejects(store.saveFilmAndFirstViewing({ id: 'f3', title: 'Dune' }, { id: 'v3', filmId: 'wrong', watchedOn: '2026-12-18' }), /必须对应/);
+  assert.equal((await store.listFilms()).length, 1);
+});
+
+test('legacy films receive stable numbers in archive order and new films continue the sequence', async () => {
+  const localStorage = memoryStorage();
+  localStorage.setItem(MODERN_FALLBACK_KEY, JSON.stringify({
+    films: [
+      { id: 'later', title: 'Later', sortOrder: 8 },
+      { id: 'first', title: 'First', sortOrder: 2 },
+      { id: 'middle', title: 'Middle', sortOrder: 4 }
+    ], viewings: [], settings: {}
+  }));
+  const store = createArchiveStore({ indexedDB: null, localStorage });
+  assert.deepEqual((await store.listFilms()).map(film => [film.id, film.archiveNumber]), [['later', 3], ['first', 1], ['middle', 2]]);
+  await store.saveFilm({ id: 'new', title: 'New', sortOrder: 0 });
+  await store.saveArchiveOrder(['new', 'middle', 'first', 'later']);
+  const restored = createArchiveStore({ indexedDB: null, localStorage });
+  assert.deepEqual((await restored.listFilms()).map(film => [film.id, film.archiveNumber]), [['later', 3], ['first', 1], ['middle', 2], ['new', 4]]);
+  await restored.deleteFilm('new');
+  await restored.saveFilm({ id: 'another', title: 'Another' });
+  assert.equal((await restored.listFilms()).find(film => film.id === 'another').archiveNumber, 5);
+});
+
+test('editing a film preserves its number and backups retain assigned numbers', async () => {
+  const localStorage = memoryStorage();
+  const store = createArchiveStore({ indexedDB: null, localStorage });
+  await store.saveFilm({ id: 'f1', title: 'Arrival' });
+  await store.saveFilm({ id: 'f1', title: 'Arrival edited' });
+  assert.equal((await store.listFilms())[0].archiveNumber, 1);
+  const backup = await store.exportBackup();
+  const restored = createArchiveStore({ indexedDB: null, localStorage: memoryStorage() });
+  await restored.importBackup(backup, { mode: 'replace' });
+  assert.equal((await restored.listFilms())[0].archiveNumber, 1);
+});

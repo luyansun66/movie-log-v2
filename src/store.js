@@ -1,0 +1,284 @@
+import { normalizeFilm, normalizeViewing } from './model.js?v=20261223-82';
+
+export const MODERN_DB_NAME = 'mujian-modern-archive-v1';
+export const MODERN_FALLBACK_KEY = 'mujian-modern-archive-fallback-v1';
+const DB_VERSION = 1;
+const BACKUP_FORMAT = 'mujian-modern-archive';
+
+function emptyArchive() { return { films: [], viewings: [], settings: {} }; }
+
+function requestResult(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('数据库请求失败'));
+  });
+}
+
+function transactionDone(transaction) {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () => reject(transaction.error || new Error('数据库事务失败'));
+    transaction.onabort = () => reject(transaction.error || new Error('数据库事务已取消'));
+  });
+}
+
+export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStorage = globalThis.localStorage } = {}) {
+  let databasePromise;
+  let useFallback = !indexedDB;
+
+  function readFallback() {
+    try {
+      const data = JSON.parse(localStorage?.getItem(MODERN_FALLBACK_KEY) || 'null');
+      return data && Array.isArray(data.films) && Array.isArray(data.viewings) ? { ...emptyArchive(), ...data } : emptyArchive();
+    } catch { return emptyArchive(); }
+  }
+
+  function writeFallback(data) {
+    if (!localStorage) throw new Error('本机存储不可用');
+    localStorage.setItem(MODERN_FALLBACK_KEY, JSON.stringify(data));
+  }
+
+  async function database() {
+    if (useFallback) return null;
+    if (!databasePromise) databasePromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open(MODERN_DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains('films')) db.createObjectStore('films', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('viewings')) {
+          const viewings = db.createObjectStore('viewings', { keyPath: 'id' });
+          viewings.createIndex('filmId', 'filmId');
+        }
+        if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error('无法打开电影档案数据库'));
+      request.onblocked = () => reject(new Error('电影档案数据库正在等待其他页面关闭'));
+    }).catch(() => { useFallback = true; return null; });
+    return databasePromise;
+  }
+
+  async function list(storeName) {
+    const db = await database();
+    if (!db) return readFallback()[storeName];
+    const tx = db.transaction(storeName, 'readonly');
+    const done = transactionDone(tx);
+    const values = await requestResult(tx.objectStore(storeName).getAll());
+    await done;
+    return values;
+  }
+
+  async function put(storeName, value) {
+    const db = await database();
+    if (!db) {
+      const data = readFallback();
+      if (storeName === 'settings') {
+        data.settings[value.key] = value.value;
+      } else {
+        const index = data[storeName].findIndex(item => item.id === value.id);
+        if (index < 0) data[storeName].push(value); else data[storeName][index] = value;
+      }
+      writeFallback(data);
+      return value;
+    }
+    const tx = db.transaction(storeName, 'readwrite');
+    const done = transactionDone(tx);
+    const result = requestResult(tx.objectStore(storeName).put(value));
+    await Promise.all([done, result]);
+    return value;
+  }
+
+  function filmOrder(a, b) { return (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0); }
+
+  async function assignMissingNumbers(data) {
+    const films = data.films;
+    let highWater = Math.max(0, Number(data.settings.archiveNumberCounter) || 0, ...films.map(film => Number(film.archiveNumber) || 0));
+    for (const film of [...films].sort(filmOrder)) {
+      if (Number.isInteger(film.archiveNumber) && film.archiveNumber > 0) continue;
+      film.archiveNumber = ++highWater;
+    }
+    data.settings.archiveNumberCounter = highWater;
+    return highWater;
+  }
+
+  async function saveNumberedFilm(film, viewing = null) {
+    const db = await database();
+    if (!db) {
+      const data = readFallback();
+      await assignMissingNumbers(data);
+      const index = data.films.findIndex(item => item.id === film.id);
+      const current = index < 0 ? null : data.films[index];
+      const saved = { ...film, archiveNumber: film.archiveNumber || current?.archiveNumber || ++data.settings.archiveNumberCounter };
+      if (index < 0) data.films.push(saved); else data.films[index] = saved;
+      data.settings.archiveNumberCounter = Math.max(data.settings.archiveNumberCounter, saved.archiveNumber);
+      if (viewing) {
+        const viewingIndex = data.viewings.findIndex(item => item.id === viewing.id);
+        if (viewingIndex < 0) data.viewings.push(viewing); else data.viewings[viewingIndex] = viewing;
+      }
+      writeFallback(data);
+      return saved;
+    }
+    const names = viewing ? ['films', 'viewings', 'settings'] : ['films', 'settings'];
+    const tx = db.transaction(names, 'readwrite');
+    const done = transactionDone(tx);
+    const filmsStore = tx.objectStore('films');
+    const settingsStore = tx.objectStore('settings');
+    const allFilms = requestResult(filmsStore.getAll());
+    const counter = requestResult(settingsStore.get('archiveNumberCounter'));
+    const [existingFilms, setting] = await Promise.all([allFilms, counter]);
+    let highWater = Math.max(0, Number(setting?.value) || 0, ...existingFilms.map(item => Number(item.archiveNumber) || 0));
+    for (const item of [...existingFilms].sort(filmOrder)) {
+      if (Number.isInteger(item.archiveNumber) && item.archiveNumber > 0) continue;
+      item.archiveNumber = ++highWater;
+      filmsStore.put(item);
+    }
+    const current = existingFilms.find(item => item.id === film.id);
+    const saved = { ...film, archiveNumber: film.archiveNumber || current?.archiveNumber || ++highWater };
+    highWater = Math.max(highWater, saved.archiveNumber);
+    filmsStore.put(saved);
+    settingsStore.put({ key: 'archiveNumberCounter', value: highWater });
+    if (viewing) tx.objectStore('viewings').put(viewing);
+    await done;
+    return saved;
+  }
+
+  async function migrateFilmNumbers() {
+    const db = await database();
+    if (!db) {
+      const data = readFallback();
+      const before = JSON.stringify(data.films);
+      await assignMissingNumbers(data);
+      if (before !== JSON.stringify(data.films)) writeFallback(data);
+      else if (!Number.isFinite(Number(data.settings.archiveNumberCounter))) writeFallback(data);
+      return data.films;
+    }
+    const tx = db.transaction(['films', 'settings'], 'readwrite');
+    const done = transactionDone(tx);
+    const filmsStore = tx.objectStore('films');
+    const settingsStore = tx.objectStore('settings');
+    const [films, setting] = await Promise.all([requestResult(filmsStore.getAll()), requestResult(settingsStore.get('archiveNumberCounter'))]);
+    let highWater = Math.max(0, Number(setting?.value) || 0, ...films.map(film => Number(film.archiveNumber) || 0));
+    for (const film of [...films].sort(filmOrder)) {
+      if (Number.isInteger(film.archiveNumber) && film.archiveNumber > 0) continue;
+      film.archiveNumber = ++highWater;
+      filmsStore.put(film);
+    }
+    if (!setting || setting.value !== highWater) settingsStore.put({ key: 'archiveNumberCounter', value: highWater });
+    await done;
+    return films;
+  }
+
+  async function clearOwnStores() {
+    const db = await database();
+    if (!db) { writeFallback(emptyArchive()); return; }
+    const tx = db.transaction(['films', 'viewings', 'settings'], 'readwrite');
+    const done = transactionDone(tx);
+    tx.objectStore('films').clear();
+    tx.objectStore('viewings').clear();
+    tx.objectStore('settings').clear();
+    await done;
+  }
+
+  return {
+    async listFilms() { return migrateFilmNumbers(); },
+    async listViewings() { return list('viewings'); },
+    async saveFilm(input) { return saveNumberedFilm(normalizeFilm(input)); },
+    async saveFilmAndFirstViewing(filmInput, viewingInput) {
+      const film = normalizeFilm(filmInput);
+      const viewing = normalizeViewing(viewingInput);
+      if (film.id !== viewing.filmId) throw new Error('电影和首次观影记录必须对应');
+      return saveNumberedFilm(film, viewing);
+    },
+    async saveViewing(input) {
+      const viewing = normalizeViewing(input);
+      const films = await list('films');
+      if (!films.some(film => film.id === viewing.filmId)) throw new Error('找不到对应电影');
+      return put('viewings', viewing);
+    },
+    async deleteViewing(viewingId) {
+      const db = await database();
+      if (!db) {
+        const data = readFallback();
+        data.viewings = data.viewings.filter(viewing => viewing.id !== viewingId);
+        writeFallback(data);
+        return;
+      }
+      const tx = db.transaction('viewings', 'readwrite');
+      const done = transactionDone(tx);
+      tx.objectStore('viewings').delete(viewingId);
+      await done;
+    },
+    async deleteFilm(filmId) {
+      const db = await database();
+      if (!db) {
+        const data = readFallback();
+        data.films = data.films.filter(film => film.id !== filmId);
+        data.viewings = data.viewings.filter(viewing => viewing.filmId !== filmId);
+        writeFallback(data);
+        return;
+      }
+      const tx = db.transaction(['films', 'viewings'], 'readwrite');
+      const done = transactionDone(tx);
+      const films = tx.objectStore('films');
+      const viewings = tx.objectStore('viewings');
+      films.delete(filmId);
+      const request = viewings.getAll();
+      request.onsuccess = () => request.result.filter(viewing => viewing.filmId === filmId).forEach(viewing => viewings.delete(viewing.id));
+      await done;
+    },
+    async saveArchiveOrder(ids) {
+      const positions = new Map(ids.map((id, index) => [id, index]));
+      const db = await database();
+      if (!db) {
+        const data = readFallback();
+        data.films = data.films.map(film => positions.has(film.id) ? { ...film, sortOrder: positions.get(film.id) } : film);
+        writeFallback(data);
+        return data.films;
+      }
+      const tx = db.transaction('films', 'readwrite');
+      const done = transactionDone(tx);
+      const films = tx.objectStore('films');
+      const request = films.getAll();
+      request.onsuccess = () => request.result.forEach(film => { if (positions.has(film.id)) films.put({ ...film, sortOrder: positions.get(film.id) }); });
+      await done;
+      return this.listFilms();
+    },
+    async getSetting(key) {
+      const db = await database();
+      if (!db) return readFallback().settings[key];
+      const tx = db.transaction('settings', 'readonly');
+      const done = transactionDone(tx);
+      const result = await requestResult(tx.objectStore('settings').get(key));
+      await done;
+      return result?.value;
+    },
+    async setSetting(key, value) { return put('settings', { key, value }); },
+    async exportBackup() {
+      const [films, viewings] = await Promise.all([this.listFilms(), this.listViewings()]);
+      const db = await database();
+      let settings;
+      if (!db) settings = readFallback().settings;
+      else {
+        const tx = db.transaction('settings', 'readonly');
+        const done = transactionDone(tx);
+        const values = await requestResult(tx.objectStore('settings').getAll());
+        await done;
+        settings = Object.fromEntries(values.map(({ key, value }) => [key, value]));
+      }
+      return { format: BACKUP_FORMAT, version: 1, exportedAt: new Date().toISOString(), films, viewings, settings };
+    },
+    async importBackup(payload, { mode = 'merge' } = {}) {
+      if (!payload || payload.format !== BACKUP_FORMAT || payload.version !== 1 || !Array.isArray(payload.films) || !Array.isArray(payload.viewings) || !payload.settings || typeof payload.settings !== 'object') {
+        throw new Error('备份格式不受支持');
+      }
+      if (mode !== 'merge' && mode !== 'replace') throw new Error('导入方式无效');
+      const films = payload.films.map(normalizeFilm);
+      const viewings = payload.viewings.map(viewing => normalizeViewing(viewing));
+      if (viewings.some(viewing => !films.some(film => film.id === viewing.filmId))) throw new Error('备份中存在无对应电影的观影记录');
+      if (mode === 'replace') await clearOwnStores();
+      for (const film of films) await this.saveFilm(film);
+      for (const viewing of viewings) await this.saveViewing(viewing);
+      for (const [key, value] of Object.entries(payload.settings)) await this.setSetting(key, value);
+    }
+  };
+}

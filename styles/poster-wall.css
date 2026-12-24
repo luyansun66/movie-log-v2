@@ -1,0 +1,16 @@
+.poster-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; background: var(--page-bg); }
+.poster-tile { position: relative; aspect-ratio: 2 / 3; min-width: 0; overflow: hidden; padding: 0; border: 0; border-radius: 1px; background: #e8ebf0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.poster-tile > img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 320ms cubic-bezier(.2,.75,.2,1), filter 220ms ease; }
+.poster-tile:active > img { transform: scale(.97); }
+.poster-placeholder { display: block; width: 100%; height: 100%; background: radial-gradient(ellipse at 30% 10%, #ffffff, transparent 65%), linear-gradient(155deg, #eceef2, #d9dde5 72%); }
+.poster-tile--selected { z-index: 1; outline: 2px solid var(--accent-strong); outline-offset: -3px; }
+.poster-grid.is-editing .poster-tile { animation: edit-wiggle 180ms ease-in-out infinite alternate; }
+.poster-grid.is-editing .poster-tile:nth-child(even) { animation-delay: -130ms; }
+@keyframes edit-wiggle { from { transform: rotate(-.5deg) scale(.985); } to { transform: rotate(.5deg) scale(.985); } }
+.poster-tile.is-dragging { z-index: 3; opacity: .62; transform: scale(.94); }
+.poster-edit-bar { position: fixed; z-index: 22; left: 50%; bottom: calc(var(--safe-bottom) + var(--nav-height) + 25px); display: flex; gap: 9px; padding: 7px; border-radius: 18px; transform: translateX(-50%); }
+.poster-edit-bar button { display: grid; width: 42px; height: 42px; place-items: center; padding: 0; border: 0; border-radius: 13px; background: transparent; color: var(--ink); cursor: pointer; }
+.poster-edit-bar [data-save-order] { background: #17181c; color: #fff; font-weight: 680; }
+.poster-edit-bar svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+@media (min-width: 760px) { .poster-grid { gap: 6px; padding: 0 26px; } }
+@media (prefers-reduced-motion: reduce) { .poster-grid.is-editing .poster-tile { animation: none; } }

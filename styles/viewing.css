@@ -1,0 +1,21 @@
+.history-screen { display: flex; width: min(100%, 760px); min-height: calc(100svh - var(--safe-top) - var(--safe-bottom) - var(--nav-height) - 52px); margin-inline: auto; flex-direction: column; }
+.history-screen .screen-header { padding-bottom: 8px; }
+.viewing-stage { display: grid; flex: 1; min-height: 420px; align-items: center; overflow: hidden; container-type: inline-size; }
+.viewing-track { display: flex; width: 100%; align-items: center; gap: 14px; padding: 34px calc(25cqw + 7px) 38px; overflow-x: auto; overflow-y: hidden; perspective: 900px; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x pan-y; }
+.viewing-track::-webkit-scrollbar { display: none; }
+.viewing-card { --flow-angle: 0deg; --flow-scale: 1; position: relative; flex: 0 0 calc(50cqw - 14px); display: block; min-width: 0; padding: 0; border: 0; border-radius: 28px; overflow: hidden; background: transparent; box-shadow: 0 4px 12px rgba(15,23,42,.08); color: var(--ink); text-align: left; cursor: pointer; scroll-snap-align: center; transform: rotateY(var(--flow-angle)) scale(var(--flow-scale)); transform-origin: center; backface-visibility: hidden; -webkit-tap-highlight-color: transparent; }
+.viewing-aura { position: absolute; z-index: 0; inset: 0; overflow: hidden; border-radius: inherit; opacity: .52; filter: blur(26px) saturate(1.25); pointer-events: none; }
+.viewing-aura > img, .viewing-aura > .poster-placeholder { display: block; width: 100%; height: 100%; object-fit: cover; }
+.viewing-glass { position: relative; z-index: 1; display: block; padding: 8px; border: 1px solid rgba(255,255,255,.72); border-radius: 28px; background: rgba(255,255,255,.56); box-shadow: inset 0 1px 0 rgba(255,255,255,.82); -webkit-backdrop-filter: blur(22px) saturate(140%); backdrop-filter: blur(22px) saturate(140%); }
+.viewing-cover { position: relative; display: block; margin-inline: -3px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 19px; background: #e8ebf0; box-shadow: 0 4px 14px rgba(15,23,42,.14); }
+.viewing-cover > img, .viewing-cover > .poster-placeholder { display: block; width: 100%; height: 100%; object-fit: cover; }
+.viewing-caption { display: block; padding: 9px 3px 3px; }
+.viewing-title { display: block; overflow: hidden; color: var(--ink); font-size: clamp(calc(1.08rem - 3px), calc(4.8vw - 3px), calc(1.3rem - 3px)); font-weight: 700; letter-spacing: -.03em; line-height: 1.2; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.viewing-meta { display: flex; align-items: center; justify-content: center; gap: .4em; min-width: 0; margin-top: 4px; overflow: hidden; color: #6d7078; font-size: calc(min(2.4cqw, .82rem) + 2px); font-weight: 500; line-height: 1.3; letter-spacing: .005em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.viewing-meta time { flex: 0 0 auto; }
+.viewing-meta__dot { flex: 0 0 auto; width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .55; }
+.viewing-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.history-position { padding: 7px 0 3px; color: var(--muted); font-size: .74rem; text-align: center; font-variant-numeric: tabular-nums; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .viewing-glass { background: rgba(255,255,255,.86); } }
+@media (max-height: 700px) { .viewing-stage { min-height: 360px; } }
+@media (prefers-reduced-motion: reduce) { .viewing-track { scroll-behavior: auto; } }

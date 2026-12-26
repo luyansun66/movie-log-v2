@@ -1,4 +1,5 @@
-import { localDateString, normalizeViewing } from './model.js?v=20261223-82';
+import { localDateString, normalizeViewing } from './model.js?v=20261226-89';
+import { mountGlassButton } from './liquid-glass-button.js?v=20261226-89';
 
 export function newViewingFormMarkup() {
   const date = localDateString();
@@ -9,7 +10,7 @@ export function newViewingFormMarkup() {
     '<header class="viewing-sheet-header">' +
       '<button type="button" data-cancel-viewing>取消</button>' +
       '<h2 id="new-viewing-heading">添加观影记录</h2>' +
-      '<button type="submit" data-save-viewing>保存</button>' +
+      '<button class="glass-button" type="submit" data-save-viewing><span>保存</span></button>' +
     '</header>' +
     '<div class="viewing-sheet-fields">' +
       '<label class="archive-row"><span class="archive-row__label">观看时间</span><input class="archive-row__value" name="watchedOn" type="date" max="' + date + '" value="' + date + '" required></label>' +
@@ -100,6 +101,7 @@ export function openNewViewingSheet(parent, film, { onSave, onSaved }) {
     onSaved(viewing);
   });
   sheet.showModal();
+  mountGlassButton(save);
   fitViewport();
   viewport?.addEventListener('resize', fitViewport);
   viewport?.addEventListener('scroll', fitViewport);

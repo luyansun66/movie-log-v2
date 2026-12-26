@@ -1,11 +1,11 @@
-import { createArchiveStore } from './store.js?v=20261223-82';
-import { orderedFilms } from './model.js?v=20261223-82';
-import { createNavigation, createNavigationState } from './navigation.js?v=20261223-82';
-import { renderPosterWall } from './poster-wall.js?v=20261223-82';
-import { renderViewingCards } from './viewing-cards.js?v=20261223-82';
-import { openFilmDetail } from './detail.js?v=20261223-82';
-import { renderAddMovies } from './add-movies.js?v=20261223-82';
-import { homeScreenMarkup } from './home-screen.js?v=20261223-82';
+import { createArchiveStore } from './store.js?v=20261226-89';
+import { orderedFilms } from './model.js?v=20261226-89';
+import { createNavigation, createNavigationState } from './navigation.js?v=20261226-89';
+import { renderPosterWall } from './poster-wall.js?v=20261226-89';
+import { renderViewingCards } from './viewing-cards.js?v=20261226-89';
+import { openFilmDetail } from './detail.js?v=20261226-89';
+import { renderAddMovies } from './add-movies.js?v=20261226-89';
+import { homeScreenMarkup } from './home-screen.js?v=20261226-89';
 
 const store = createArchiveStore();
 const appShell = document.querySelector('#app');
@@ -126,5 +126,5 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       location.reload();
     });
   }
-  navigator.serviceWorker.register('./sw.js?v=20261223-82', { scope: './' }).catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=20261226-89', { scope: './' }).catch(() => {});
 }

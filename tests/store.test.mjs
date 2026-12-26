@@ -64,7 +64,7 @@ test('moving a viewing to an earlier date preserves its content and updates hist
   const records = await reopened.listViewings();
   assert.equal(records.length, 3);
   assert.deepEqual(records.find(record => record.id === 'v1'), updated);
-  assert.deepEqual(projectHistory(await reopened.listFilms(), records).map(item => item.latestViewing.id), ['v3', 'v2']);
+  assert.deepEqual(projectHistory(await reopened.listFilms(), records).map(item => item.latestViewing.id), ['v2', 'v3']);
 });
 
 test('saving a film with its first viewing writes both records together', async () => {

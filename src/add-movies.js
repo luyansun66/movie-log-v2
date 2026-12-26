@@ -1,7 +1,9 @@
-import { escapeHTML, icon } from './dom.js?v=20261223-82';
-import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261223-82';
-import { openPosterCrop } from './poster-crop.js?v=20261223-82';
-import { formatCalendarDate, releaseDateLabel } from './release-date.js?v=20261223-82';
+import { escapeHTML, icon } from './dom.js?v=20261226-89';
+import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261226-89';
+import { openPosterCrop } from './poster-crop.js?v=20261226-89';
+import { formatCalendarDate, releaseDateLabel } from './release-date.js?v=20261226-89';
+import { mountGlassButton } from './liquid-glass-button.js?v=20261226-89';
+import { doubanAutofillValues, doubanImageProxyUrl, getDoubanMovie, searchDouban } from './douban.js?v=20261226-89';
 
 const id = prefix => prefix + '-' + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36));
 const today = () => {
@@ -9,6 +11,9 @@ const today = () => {
   return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
 };
 const values = form => Object.fromEntries(new FormData(form).entries());
+export function parseFilmList(value) {
+  return String(value || '').split(/[,，、\n]/).map(item => item.trim()).filter(Boolean);
+}
 export function filmOptionMarkup(film, selected) {
   const releaseDate = releaseDateLabel(film);
   return '<option value="' + escapeHTML(film.id) + '" ' + (film.id === selected ? 'selected' : '') + '>' +
@@ -59,6 +64,21 @@ function posterFieldMarkup() {
   '</div>';
 }
 
+function filmSearchMarkup() {
+  return '<div class="film-search" data-film-search>' +
+    '<div class="film-search__row">' +
+      '<div class="film-search__input-wrap">' +
+        '<svg class="film-search__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>' +
+        '<input class="film-search__input" id="film-search-input" type="search" aria-label="从豆瓣搜索影片" placeholder="输入片名，自动填写" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" enterkeyhint="search">' +
+      '</div>' +
+      '<button class="film-search__submit" type="button" data-douban-search-submit>搜索</button>' +
+    '</div>' +
+    '<div class="film-search__status" data-douban-status role="status" aria-live="polite"></div>' +
+    '<ul class="film-search__results" id="film-search-results" data-douban-results aria-label="豆瓣影片搜索结果"></ul>' +
+    '<div class="film-search__applied" data-douban-applied role="status" aria-live="polite" hidden><span data-douban-applied-text></span><button class="film-search__undo" type="button" data-douban-undo>撤销本次填充</button></div>' +
+  '</div>';
+}
+
 function dateRowMarkup() {
   return '<label class="archive-row" for="watched-on">' +
     '<span class="archive-row__label">观看时间' + requiredStar + '</span>' +
@@ -86,11 +106,13 @@ function reflectionFieldMarkup() {
 }
 
 export function archiveFieldsMarkup() {
-  return '<div class="archive-item"><label class="archive-row"><span class="archive-row__label">导演</span><input class="archive-row__value" id="film-directors" name="directors" data-summary-label="导演" placeholder="选填"></label></div>' +
+  return '<div class="archive-item"><label class="archive-row"><span class="archive-row__label">外文原名</span><input class="archive-row__value" id="film-original-title" name="originalTitle" autocomplete="off" data-summary-label="外文原名" placeholder="选填"></label></div>' +
+    '<div class="archive-item"><label class="archive-row"><span class="archive-row__label">导演</span><input class="archive-row__value" id="film-directors" name="directors" data-summary-label="导演" placeholder="选填"></label></div>' +
     '<div class="archive-item"><label class="archive-row"><span class="archive-row__label">主演</span><input class="archive-row__value" id="film-cast" name="cast" data-summary-label="主演" placeholder="选填"></label></div>' +
     '<div class="archive-item"><label class="archive-row"><span class="archive-row__label">电影类型</span><input class="archive-row__value" id="film-genres" name="genres" data-summary-label="电影类型" placeholder="如：剧情、悬疑"></label></div>' +
     '<div class="archive-item"><label class="archive-row"><span class="archive-row__label">国家 / 地区</span><input class="archive-row__value" id="film-countries" name="countries" data-summary-label="国家 / 地区" placeholder="选填"></label></div>' +
-    '<div class="archive-item"><label class="archive-row"><span class="archive-row__label">上映时间</span><input class="archive-row__value" id="film-release-date" name="releaseDate" type="date" min="1888-01-01" max="2100-12-31" data-summary-label="上映时间"></label></div>';
+    '<div class="archive-item"><label class="archive-row"><span class="archive-row__label">上映时间</span><input class="archive-row__value" id="film-release-date" name="releaseDate" type="date" min="1888-01-01" max="2100-12-31" data-summary-label="上映时间"></label></div>' +
+    '<input id="film-year" name="year" type="hidden" data-summary-label="上映年份" value="">';
 }
 
 function suggestionChipsMarkup(groupLabel, options) {
@@ -106,8 +128,8 @@ function companionsFieldsMarkup() {
       suggestionChipsMarkup('观看地点', ['影院', '家中', '资料馆', '艺术影院']) + '</div>';
 }
 
-function optionalCardMarkup(step, title, placeholder, body) {
-  return '<details class="form-card form-card--optional" data-summary-card>' +
+function optionalCardMarkup(step, title, placeholder, body, attributes = '') {
+  return '<details class="form-card form-card--optional" data-summary-card' + attributes + '>' +
     '<summary class="form-card-summary">' +
       '<span class="form-card-step" aria-hidden="true">' + step + '</span>' +
       '<span class="form-card-summary-text"><span class="form-card-title">' + title + '</span><span class="form-card-subtitle" data-summary-text>' + placeholder + '</span></span>' +
@@ -124,6 +146,8 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
   let mode = rewatchFilmId ? 'rewatch' : 'first';
   let cropOpen = false;
   let posterLoadToken = 0;
+  let requestController = null;
+  let searchSequence = 0;
   const syncPosterDraft = () => {
     const preview = container.querySelector('[data-poster-preview]');
     const picker = container.querySelector('[data-poster-picker]');
@@ -146,6 +170,10 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
     if (input) input.setAttribute('aria-label', '更换海报：' + posterDraft.file.name);
   };
   const draw = () => {
+    requestController?.abort();
+    requestController = null;
+    searchSequence += 1;
+    posterLoadToken += 1;
     const isRewatch = mode === 'rewatch';
     const filmLead = isRewatch
       ? '<div class="film-side">' +
@@ -162,7 +190,8 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
           '</div>' +
         '</div>';
     const modeSwitch = isRewatch ? '<button class="subtle-link" type="button" data-switch-first>添加一部新电影</button>' : '';
-    const archiveCard = isRewatch ? '' : optionalCardMarkup('03', '影片档案', '导演 · 主演 · 电影类型 · 国家 / 地区 · 上映时间', archiveFieldsMarkup());
+    const searchPanel = isRewatch ? '' : filmSearchMarkup();
+    const archiveCard = isRewatch ? '' : optionalCardMarkup('03', '影片档案', '外文原名 · 导演 · 主演 · 电影类型 · 国家 / 地区 · 上映时间', archiveFieldsMarkup(), ' data-archive-card');
     const placeCard = optionalCardMarkup('04', '同行与地点', '同行人 · 观看地点', companionsFieldsMarkup());
     container.innerHTML = '<section class="screen form-screen">' +
       (isRewatch ? '<div class="form-top"><div><h1>记录一次重看</h1></div></div>' : '') +
@@ -170,6 +199,7 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
         (modeSwitch ? '<div class="form-mode-switch">' + modeSwitch + '</div>' : '') +
         '<section class="form-card form-card--composer" aria-labelledby="film-card-heading">' +
           cardHead('01', 'film-card-heading', '电影') +
+          searchPanel +
           filmLead +
         '</section>' +
         '<section class="form-card form-card--reflection" aria-labelledby="reflection-card-heading">' +
@@ -178,9 +208,11 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
         '</section>' +
         archiveCard +
         placeCard +
-        '<div class="form-actions"><p class="form-error" role="alert" aria-live="polite"></p><button class="primary-button form-submit" type="submit">保存观影记录</button></div>' +
+        '<div class="form-actions"><p class="form-error" role="alert" aria-live="polite"></p><button class="glass-button form-submit" type="submit"><span>保存观影记录</span></button></div>' +
       '</form></section>';
     syncPosterDraft();
+    mountGlassButton(container.querySelector('.form-submit'));
+    const form = container.querySelector('[data-film-form]');
 
     container.querySelector('[data-switch-first]')?.addEventListener('click', () => { mode = 'first'; rewatchFilmId = null; draw(); });
     const ratingController = container.querySelector('[data-rating-controller]');
@@ -209,6 +241,12 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
     }
     const posterInput = container.querySelector('#film-poster');
     const posterAdjust = container.querySelector('[data-poster-adjust]');
+    const clearPoster = () => {
+      posterLoadToken += 1;
+      if (posterDraft) URL.revokeObjectURL(posterDraft.url);
+      posterDraft = null;
+      syncPosterDraft();
+    };
     const openCrop = async () => {
       if (!posterDraft || cropOpen) return;
       cropOpen = true;
@@ -220,6 +258,27 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
         if (result) { posterDraft.focal = result; syncPosterDraft(); }
       } finally { cropOpen = false; }
     };
+    const loadPosterFile = async (file, { source = 'manual', openCropAfter = false, signal } = {}) => {
+      if (file.size > MAX_POSTER_BYTES) throw new Error('海报文件不能超过 24 MB');
+      const token = ++posterLoadToken;
+      const url = URL.createObjectURL(file);
+      let image;
+      try { image = await decodePoster(url); }
+      catch (cause) {
+        URL.revokeObjectURL(url);
+        if (token !== posterLoadToken) return false;
+        throw new Error(cause.message || '无法读取这张图片，请换一种格式');
+      }
+      if (token !== posterLoadToken || signal?.aborted || !form.isConnected) {
+        URL.revokeObjectURL(url);
+        return false;
+      }
+      if (posterDraft) URL.revokeObjectURL(posterDraft.url);
+      posterDraft = { file, url, width: image.naturalWidth, height: image.naturalHeight, focal: { x: .5, y: .5 }, source };
+      syncPosterDraft();
+      if (openCropAfter) await openCrop();
+      return true;
+    };
     posterAdjust?.addEventListener('click', openCrop);
     if (posterInput) {
       posterInput.addEventListener('change', async event => {
@@ -227,26 +286,192 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
         if (!file) return;
         const error = container.querySelector('.form-error');
         if (error) error.textContent = '';
-        if (file.size > MAX_POSTER_BYTES) {
-          if (error) error.textContent = '海报文件不能超过 24 MB';
-          posterInput.value = '';
-          return;
-        }
-        const token = ++posterLoadToken;
-        const url = URL.createObjectURL(file);
-        let image;
-        try { image = await decodePoster(url); }
+        try { await loadPosterFile(file, { source: 'manual', openCropAfter: true }); }
         catch (cause) {
-          URL.revokeObjectURL(url);
-          if (token === posterLoadToken && error) error.textContent = cause.message || '无法读取这张图片，请换一种格式';
-          if (token === posterLoadToken) posterInput.value = '';
+          if (error) error.textContent = cause.message || '无法读取这张图片，请换一种格式';
+          posterInput.value = '';
+        }
+      });
+    }
+    const searchBox = container.querySelector('[data-film-search]');
+    let lastAutoFill = null;
+    if (searchBox) {
+      const searchInput = searchBox.querySelector('#film-search-input');
+      const searchButton = searchBox.querySelector('[data-douban-search-submit]');
+      const status = searchBox.querySelector('[data-douban-status]');
+      const results = searchBox.querySelector('[data-douban-results]');
+      const applied = searchBox.querySelector('[data-douban-applied]');
+      const appliedText = searchBox.querySelector('[data-douban-applied-text]');
+      const undoButton = searchBox.querySelector('[data-douban-undo]');
+      const archiveCard = container.querySelector('[data-archive-card]');
+      const fieldNames = ['title', 'originalTitle', 'directors', 'cast', 'genres', 'countries', 'releaseDate', 'year'];
+      const setStatus = (message, tone = '') => {
+        status.textContent = message;
+        if (tone) status.dataset.tone = tone; else delete status.dataset.tone;
+      };
+      const currentRequest = sequence => sequence === searchSequence && form.isConnected;
+      const beginRequest = () => {
+        requestController?.abort();
+        requestController = new AbortController();
+        searchSequence += 1;
+        return { sequence: searchSequence, signal: requestController.signal };
+      };
+      const renderCandidates = candidates => {
+        results.innerHTML = candidates.map(candidate => {
+          const poster = doubanImageProxyUrl(candidate.poster);
+          return '<li class="film-result-item"><button class="film-result" type="button" data-douban-id="' + escapeHTML(candidate.id) + '" data-douban-title="' + escapeHTML(candidate.title) + '" aria-pressed="false">' +
+            (poster ? '<img class="film-result__poster" src="' + escapeHTML(poster) + '" alt="" loading="lazy">' : '<span class="film-result__poster film-result__poster--empty" aria-hidden="true"></span>') +
+            '<span class="film-result__copy"><span class="film-result__title">' + escapeHTML(candidate.title) + (candidate.year ? ' <span class="film-result__year">' + escapeHTML(candidate.year) + '</span>' : '') + '</span>' +
+            (candidate.subtitle ? '<span class="film-result__meta">' + escapeHTML(candidate.subtitle) + '</span>' : '') +
+            '</span><span class="film-result__pick" aria-hidden="true">选择</span></button></li>';
+        }).join('');
+      };
+      const runSearch = async () => {
+        const query = searchInput.value.trim();
+        if (!query) {
+          setStatus('请输入片名。', 'error');
+          searchInput.focus();
           return;
         }
-        if (token !== posterLoadToken) { URL.revokeObjectURL(url); return; }
-        if (posterDraft) URL.revokeObjectURL(posterDraft.url);
-        posterDraft = { file, url, width: image.naturalWidth, height: image.naturalHeight, focal: { x: .5, y: .5 } };
-        syncPosterDraft();
-        await openCrop();
+        const { sequence, signal } = beginRequest();
+        results.innerHTML = '';
+        results.removeAttribute('aria-busy');
+        searchButton.disabled = true;
+        searchButton.textContent = '搜索中…';
+        setStatus('正在搜索豆瓣…');
+        try {
+          const candidates = await searchDouban(query, { signal });
+          if (!currentRequest(sequence)) return;
+          if (!candidates.length) {
+            setStatus('没有找到匹配的电影，可以试试更短的片名或外文原名，仍可手动填写。');
+            return;
+          }
+          renderCandidates(candidates);
+          setStatus('找到 ' + candidates.length + ' 部电影，请选择匹配项。');
+        } catch (error) {
+          if (error?.name === 'AbortError' || !currentRequest(sequence)) return;
+          results.innerHTML = '';
+          setStatus(error?.message || '搜索暂时不可用，请稍后重试或手动填写。', 'error');
+        } finally {
+          if (currentRequest(sequence)) {
+            searchButton.disabled = false;
+            searchButton.textContent = '搜索';
+          }
+        }
+      };
+      const fillPosterFromMovie = async (movie, signal, sequence) => {
+        if (posterDraft && posterDraft.source !== 'douban') return { changed: false, error: '' };
+        if (!movie.poster) {
+          if (posterDraft?.source === 'douban') clearPoster();
+          return { changed: false, error: '' };
+        }
+        try {
+          const response = await fetch(doubanImageProxyUrl(movie.poster), { signal, cache: 'no-store' });
+          if (!response.ok) throw new Error('海报读取失败');
+          const blob = await response.blob();
+          if (!blob.type.startsWith('image/')) throw new Error('海报读取失败');
+          if (!currentRequest(sequence)) return { changed: false, error: '' };
+          if (posterDraft && posterDraft.source !== 'douban') return { changed: false, error: '' };
+          const file = new File([blob], 'douban-' + movie.id + '.jpg', { type: blob.type || 'image/jpeg' });
+          const changed = await loadPosterFile(file, { source: 'douban', openCropAfter: false, signal });
+          return { changed, error: '' };
+        } catch (error) {
+          if (error?.name === 'AbortError') throw error;
+          if (!currentRequest(sequence)) return { changed: false, error: '' };
+          if (posterDraft?.source === 'douban') clearPoster();
+          return { changed: false, error: error?.message || '海报读取失败' };
+        }
+      };
+      const applyMovieFields = movie => {
+        const nextValues = doubanAutofillValues(movie);
+        const previous = lastAutoFill;
+        const undoFields = {};
+        let changed = 0;
+        let manualKept = false;
+        for (const name of fieldNames) {
+          const field = form.querySelector('[name="' + name + '"]');
+          if (!field) continue;
+          const current = field.value;
+          const previousEntry = previous?.fields?.[name];
+          const wasAuto = Boolean(previousEntry) && current === previousEntry.after;
+          if (current !== '' && !wasAuto) {
+            manualKept = true;
+            continue;
+          }
+          const next = nextValues[name] ?? '';
+          if (current !== next) {
+            field.value = next;
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            changed += 1;
+          }
+          undoFields[name] = { before: current, after: next };
+        }
+        if (archiveCard && Object.entries(undoFields).some(([name, entry]) => name !== 'title' && entry.before !== entry.after)) archiveCard.open = true;
+        return { changed, manualKept, undoFields };
+      };
+      searchButton.addEventListener('click', runSearch);
+      searchInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
+          event.preventDefault();
+          runSearch();
+        }
+      });
+      results.addEventListener('click', async event => {
+        const button = event.target.closest('[data-douban-id]');
+        if (!button) return;
+        const { sequence, signal } = beginRequest();
+        const posterWasManual = Boolean(posterDraft && posterDraft.source !== 'douban');
+        results.querySelectorAll('[data-douban-id]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+        results.setAttribute('aria-busy', 'true');
+        setStatus('正在读取《' + (button.dataset.doubanTitle || '') + '》的影片资料…');
+        try {
+          const movie = await getDoubanMovie(button.dataset.doubanId, { signal });
+          if (!currentRequest(sequence)) return;
+          const posterResult = await fillPosterFromMovie(movie, signal, sequence);
+          if (!currentRequest(sequence)) return;
+          const fieldResult = applyMovieFields(movie);
+          const manualKept = fieldResult.manualKept || posterWasManual || Boolean(posterDraft && posterDraft.source !== 'douban');
+          lastAutoFill = { fields: fieldResult.undoFields, posterChanged: posterResult.changed };
+          const changed = fieldResult.changed + (posterResult.changed ? 1 : 0);
+          const hasOnlyYear = !movie.releaseDate && Boolean(movie.year);
+          if (changed > 0) {
+            appliedText.textContent = '已根据豆瓣资料自动填写' + (manualKept ? '，保留了手动填写的内容' : '') + '。';
+            applied.hidden = false;
+          }
+          if (posterResult.error) {
+            setStatus(changed > 0 ? '影片资料已填入，但海报未能读取，可手动添加。' : '海报未能读取，可手动添加。', 'error');
+          } else if (changed > 0) {
+            setStatus(hasOnlyYear ? '豆瓣只返回了上映年份 ' + movie.year + '，上映日期可手动补充。' : '');
+          } else if (manualKept) {
+            setStatus('已读取《' + movie.title + '》，没有覆盖你手动填写的内容。');
+          } else {
+            setStatus('已读取《' + movie.title + '》，没有可自动填写的资料，仍可手动填写。');
+          }
+          results.innerHTML = '';
+        } catch (error) {
+          if (error?.name === 'AbortError' || !currentRequest(sequence)) return;
+          setStatus(error?.message || '读取影片资料失败，请稍后重试或手动填写。', 'error');
+        } finally {
+          if (currentRequest(sequence)) results.removeAttribute('aria-busy');
+        }
+      });
+      undoButton.addEventListener('click', () => {
+        if (!lastAutoFill) return;
+        let restored = 0;
+        for (const [name, entry] of Object.entries(lastAutoFill.fields)) {
+          const field = form.querySelector('[name="' + name + '"]');
+          if (!field || field.value !== entry.after || field.value === entry.before) continue;
+          field.value = entry.before;
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          restored += 1;
+        }
+        if (lastAutoFill.posterChanged && posterDraft?.source === 'douban') {
+          clearPoster();
+          restored += 1;
+        }
+        lastAutoFill = null;
+        applied.hidden = true;
+        setStatus(restored ? '已撤销本次自动填充。' : '没有可撤销的自动填充。');
       });
     }
     const reflection = container.querySelector('#viewing-reflection');
@@ -290,7 +515,9 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
       const fields = [...card.querySelectorAll('[data-summary-label]')];
       const emptyText = target.textContent;
       const update = () => {
+        const hasReleaseDate = fields.some(field => field.name === 'releaseDate' && field.value.trim());
         const parts = fields.map(field => {
+          if (field.name === 'year' && hasReleaseDate) return '';
           const value = field.value.trim();
           const displayValue = field.name === 'releaseDate' ? formatCalendarDate(value) || value : value;
           return displayValue ? field.dataset.summaryLabel + ' ' + displayValue : '';
@@ -313,9 +540,9 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
       input.addEventListener('input', sync);
       sync();
     });
-    container.querySelector('[data-film-form]').addEventListener('submit', async event => {
+    form.addEventListener('submit', async event => {
       event.preventDefault();
-      const form = event.currentTarget; const data = values(form); const error = container.querySelector('.form-error');
+      const data = values(form); const error = container.querySelector('.form-error');
       error.textContent = '';
       const viewing = { id: id('viewing'), filmId: data.filmId || id('film'), watchedOn: data.watchedOn, createdAt: new Date().toISOString(), rating: data.rating || undefined, place: data.place || undefined, companions: data.companions || undefined, reflection: data.reflection || undefined };
       try {
@@ -324,9 +551,11 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
         const title = data.title.trim(); if (!title) throw new Error('请填写片名');
         const draft = posterDraft;
         const posterDataUrl = draft ? await compressPoster(draft.file, draft.focal) : undefined;
-        const parseList = value => String(value || '').split(/[,，\n]/).map(item => item.trim()).filter(Boolean);
-        const film = { id: viewing.filmId, title, sortOrder: 0, metadata: { countries: parseList(data.countries), directors: parseList(data.directors), cast: parseList(data.cast), genres: parseList(data.genres) } };
+        const film = { id: viewing.filmId, title, sortOrder: 0, metadata: { countries: parseFilmList(data.countries), directors: parseFilmList(data.directors), cast: parseFilmList(data.cast), genres: parseFilmList(data.genres) } };
+        const originalTitle = String(data.originalTitle || '').trim();
+        if (originalTitle) film.metadata.originalTitle = originalTitle;
         if (data.releaseDate) film.releaseDate = data.releaseDate;
+        else if (data.year) film.year = data.year;
         if (posterDataUrl) { film.posterDataUrl = posterDataUrl; film.posterFocalPoint = draft.focal; }
         await onFirstViewing(film, viewing);
       } catch (cause) { error.textContent = cause.message || '保存失败，请重试'; }

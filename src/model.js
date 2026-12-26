@@ -1,4 +1,4 @@
-import { normalizeFocalPoint } from './poster.js?v=20261223-82';
+import { normalizeFocalPoint } from './poster.js?v=20261226-89';
 
 function requiredText(value, label) {
   const text = String(value ?? '').trim();
@@ -63,6 +63,11 @@ export function newestViewingFirst(a, b) {
   return b.watchedOn.localeCompare(a.watchedOn) || (b.createdAt || '').localeCompare(a.createdAt || '');
 }
 
+export function earliestViewingFirst(a, b) {
+  return String(a.watchedOn || '').localeCompare(String(b.watchedOn || ''))
+    || String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
+}
+
 export function oldestViewingFirst(a, b) {
   return String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
     || String(a.watchedOn || '').localeCompare(String(b.watchedOn || ''))
@@ -82,5 +87,5 @@ export function projectHistory(films, viewings) {
   return films.flatMap(film => {
     const latestViewing = latest.get(film.id);
     return latestViewing ? [{ ...film, latestViewing }] : [];
-  }).sort((a, b) => newestViewingFirst(first.get(a.id), first.get(b.id)));
+  }).sort((a, b) => earliestViewingFirst(first.get(a.id), first.get(b.id)));
 }

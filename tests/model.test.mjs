@@ -32,10 +32,10 @@ test('history shows one card per watched film with its latest viewing', () => {
     { id: 'b-new', filmId: 'b', watchedOn: '2026-12-18', createdAt: '2026-12-18T17:00:00Z' }
   ];
   const history = projectHistory(films, viewings);
-  assert.deepEqual(history.map(({ id, latestViewing }) => [id, latestViewing.id]), [['b', 'b-new'], ['a', 'a-new']]);
+  assert.deepEqual(history.map(({ id, latestViewing }) => [id, latestViewing.id]), [['a', 'a-new'], ['b', 'b-new']]);
 });
 
-test('history sorts by the first entry’s viewing date even after newer and backdated rewatches', () => {
+test('history sorts earliest-first by the first entry’s viewing date even after newer and backdated rewatches', () => {
   const films = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
   const first = [
     { id: 'a1', filmId: 'a', watchedOn: '2025-05-10', createdAt: '2025-06-01T10:00:00Z' },
@@ -45,17 +45,17 @@ test('history sorts by the first entry’s viewing date even after newer and bac
   const rewatch = { id: 'a2', filmId: 'a', watchedOn: '2025-07-01', createdAt: '2025-07-01T12:00:00Z' };
   const backfill = { id: 'a3', filmId: 'a', watchedOn: '2024-01-01', createdAt: '2025-07-02T12:00:00Z' };
   for (const entries of [first, [rewatch, ...first], [backfill, rewatch, ...first]]) {
-    assert.deepEqual(projectHistory(films, entries).map(film => film.id), ['b', 'a', 'c']);
+    assert.deepEqual(projectHistory(films, entries).map(film => film.id), ['c', 'a', 'b']);
   }
   assert.equal(projectHistory(films, [backfill, rewatch, ...first])[1].latestViewing.id, 'a2');
 });
 
-test('same-day cards use only the first entries’ creation times as the tie-breaker', () => {
+test('same-day cards sort earliest-first using only the first entries’ creation times as the tie-breaker', () => {
   const films = [{ id: 'a' }, { id: 'b' }];
   const viewings = ['a', 'b', 'a'].map((filmId, i) => ({
     id: 'v' + i, filmId, watchedOn: '2025-05-01', createdAt: '2025-05-01T1' + i + ':00:00Z'
   }));
-  assert.deepEqual(projectHistory(films, viewings).map(film => film.id), ['b', 'a']);
+  assert.deepEqual(projectHistory(films, viewings).map(film => film.id), ['a', 'b']);
 });
 
 test('viewing records keep their creation order regardless of the watched date', () => {

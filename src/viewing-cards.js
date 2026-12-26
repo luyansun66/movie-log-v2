@@ -1,6 +1,6 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261223-82';
-import { projectHistory } from './model.js?v=20261223-82';
-import { rubberband, swipeStep } from './gestures.js?v=20261223-82';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261226-89';
+import { projectHistory } from './model.js?v=20261226-89';
+import { rubberband, swipeStep } from './gestures.js?v=20261226-89';
 
 function shortDate(value) {
   const [year, month, day] = value.split('-').map(Number);

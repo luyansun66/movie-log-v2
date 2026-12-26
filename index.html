@@ -7,21 +7,27 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="用海报整理电影档案，回看每一次观影。">
-    <link rel="manifest" href="./manifest.webmanifest?v=20261226-89">
-    <link rel="stylesheet" href="./styles/tokens.css?v=20261226-89">
-    <link rel="stylesheet" href="./styles/app.css?v=20261226-89">
-    <link rel="stylesheet" href="./styles/poster-wall.css?v=20261226-89">
-    <link rel="stylesheet" href="./styles/viewing.css?v=20261226-89">
-    <link rel="stylesheet" href="./styles/detail.css?v=20261226-89">
+    <link rel="manifest" href="./manifest.webmanifest?v=20261226-90">
+    <link rel="stylesheet" href="./styles/tokens.css?v=20261226-90">
+    <link rel="stylesheet" href="./styles/app.css?v=20261226-90">
+    <link rel="stylesheet" href="./styles/poster-wall.css?v=20261226-90">
+    <link rel="stylesheet" href="./styles/viewing.css?v=20261226-90">
+    <link rel="stylesheet" href="./styles/detail.css?v=20261226-90">
+    <link rel="stylesheet" href="./styles/library-search.css?v=20261226-90">
     <title>幕间 · 电影档案</title>
   </head>
   <body>
     <main class="app-shell" id="app">
       <div id="view-root" aria-live="polite"></div>
     </main>
-    <nav class="tab-bar" id="tab-bar" aria-label="主导航"></nav>
+    <div class="tab-dock" id="tab-dock">
+      <nav class="tab-bar" id="tab-bar" aria-label="主导航"></nav>
+      <button class="library-search-trigger" id="library-search-trigger" type="button" aria-label="搜索片库" aria-haspopup="dialog" aria-expanded="false" aria-keyshortcuts="Meta+K Control+K" title="搜索片库">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>
+      </button>
+    </div>
     <div id="overlay-root"></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="./src/app.js?v=20261226-89"></script>
+    <script type="module" src="./src/app.js?v=20261226-90"></script>
   </body>
 </html>

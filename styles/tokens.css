@@ -16,7 +16,7 @@
   --danger: #c93642;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --nav-height: clamp(56px, 15.2vw, 64px);
+  --nav-height: clamp(52px, 13.8vw, 58px);
   --ease-out: cubic-bezier(.2,.78,.2,1);
   background: var(--page-bg);
   color: var(--ink);

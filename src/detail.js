@@ -1,9 +1,9 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261226-89';
-import { openNewViewingSheet } from './detail-editor.js?v=20261226-89';
-import { releaseDateInputValue, releaseDateLabel } from './release-date.js?v=20261226-89';
-import { localDateString, newestViewingFirst, oldestViewingFirst } from './model.js?v=20261226-89';
-import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261226-89';
-import { openPosterCrop } from './poster-crop.js?v=20261226-89';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261226-90';
+import { openNewViewingSheet } from './detail-editor.js?v=20261226-90';
+import { releaseDateInputValue, releaseDateLabel } from './release-date.js?v=20261226-90';
+import { localDateString, newestViewingFirst, oldestViewingFirst } from './model.js?v=20261226-90';
+import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261226-90';
+import { openPosterCrop } from './poster-crop.js?v=20261226-90';
 
 const joined = value => Array.isArray(value) ? value.filter(Boolean).join('、') : String(value || '').trim();
 const listValues = value => (Array.isArray(value) ? value : String(value || '').split(/[,，、\n]/)).map(item => String(item).trim()).filter(Boolean);
@@ -663,7 +663,8 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
   }
 
   const app = document.querySelector('#app');
-  const tabBar = document.querySelector('#tab-bar');
+  const tabBar = document.querySelector('#tab-dock') || document.querySelector('#tab-bar');
+  const previousInert = [app?.inert, tabBar?.inert];
   if (app) app.inert = true;
   if (tabBar) tabBar.inert = true;
   const clone = posterClone(source, currentFilm.title);
@@ -707,8 +708,8 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
       const returnMotion = movingPoster ? movingPoster.animate([rectStyle(start), rectStyle(target, sourceRadius)], { duration: 340, fill: 'forwards', easing: 'cubic-bezier(.4,.0,.8,.3)' }) : null;
       await Promise.all([overlayFade.finished.catch(() => {}), returnMotion?.finished.catch(() => {})]);
       movingPoster?.remove(); overlay.remove(); sourceElement?.removeAttribute('aria-hidden');
-      if (app) app.inert = false;
-      if (tabBar) tabBar.inert = false;
+      if (app) app.inert = previousInert[0];
+      if (tabBar) tabBar.inert = previousInert[1];
       onClose?.(); sourceElement?.focus?.({ preventScroll: true });
     })();
     return closePromise;

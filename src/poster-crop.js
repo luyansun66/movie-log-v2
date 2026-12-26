@@ -1,4 +1,4 @@
-import { normalizeFocalPoint, posterObjectPosition } from './poster.js?v=20261226-94';
+import { normalizeFocalPoint, posterObjectPosition } from './poster.js?v=20261226-95';
 
 const clampUnit = value => Math.min(1, Math.max(0, value));
 const rounded = value => Math.round(value * 1000) / 1000;

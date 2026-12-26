@@ -111,7 +111,7 @@ test('statistics page is wired to an icon-only history entry and cached with the
   assert.match(viewingCards, /assets\/clapperboard-reel-logo-gray\.svg\?v=/);
   assert.match(viewingCards, /width="26" height="26"/);
   assert.match(viewingCss, /\.history-stats-trigger \{[^}]*width:\s*40px;[^}]*height:\s*40px;[^}]*background:\s*transparent/);
-  assert.match(viewingCss, /\.history-stats-trigger \{[^}]*border:\s*0;[^}]*box-shadow:\s*none/);
+  assert.match(viewingCss, /\.history-stats-trigger \{[^}]*border:\s*1px solid rgba\(15,23,42,\.06\);[^}]*box-shadow:\s*none/);
   assert.match(viewingCss, /\.history-stats-trigger__icon \{[^}]*width:\s*26px;[^}]*height:\s*26px/);
   assert.match(app, /onStats:\s*\(\)\s*=>\s*openStatsPage\(\)/);
   assert.match(app, /import\('\.\/stats-page\.js\?v=/);

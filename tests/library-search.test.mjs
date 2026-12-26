@@ -96,7 +96,15 @@ test('bottom dock keeps three navigation tabs and adds a separate circular searc
   assert.match(html, /<button class="library-search-trigger" id="library-search-trigger"[^>]*aria-label="搜索片库"[^>]*aria-expanded="false"/);
   assert.match(css, /\.tab-dock \{[^}]*width:\s*min\(360px,\s*calc\(100vw - 32px\)\)/);
   assert.match(css, /\.tab-bar \{[^}]*flex:\s*1 1 auto/);
-  assert.match(css, /\.library-search-trigger \{[^}]*border-radius:\s*50%/);
+  const triggerRule = /\.library-search-trigger \{([^}]*)\}/.exec(css)?.[1] || '';
+  assert.match(triggerRule, /border-radius:\s*50%/);
+  assert.match(triggerRule, /background:\s*transparent/);
+  assert.match(triggerRule, /color:\s*var\(--muted\)/);
+  assert.doesNotMatch(triggerRule, /backdrop-filter/);
+  assert.match(css, /\.library-search-trigger:focus-visible \{ color: var\(--ink\); \}/);
+  assert.match(css, /\.library-search-trigger:hover \{ color: var\(--ink\); \}/);
+  assert.match(css, /\.library-search-trigger\[aria-expanded="true"\] \{ color: var\(--ink\)/);
+  assert.match(css, /\.library-search-trigger\[aria-expanded="true"\]::after/);
   assert.match(tokens, /--nav-height:\s*clamp\(52px,\s*13\.8vw,\s*58px\)/);
   assert.match(app, /#library-search-trigger/);
   assert.match(app, /openLibrarySearchPanel/);

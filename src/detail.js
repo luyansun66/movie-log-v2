@@ -1,9 +1,9 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261226-90';
-import { openNewViewingSheet } from './detail-editor.js?v=20261226-90';
-import { releaseDateInputValue, releaseDateLabel } from './release-date.js?v=20261226-90';
-import { localDateString, newestViewingFirst, oldestViewingFirst } from './model.js?v=20261226-90';
-import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261226-90';
-import { openPosterCrop } from './poster-crop.js?v=20261226-90';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261226-91';
+import { openNewViewingSheet } from './detail-editor.js?v=20261226-91';
+import { releaseDateInputValue, releaseDateLabel } from './release-date.js?v=20261226-91';
+import { localDateString, newestViewingFirst, oldestViewingFirst } from './model.js?v=20261226-91';
+import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261226-91';
+import { openPosterCrop } from './poster-crop.js?v=20261226-91';
 
 const joined = value => Array.isArray(value) ? value.filter(Boolean).join('、') : String(value || '').trim();
 const listValues = value => (Array.isArray(value) ? value : String(value || '').split(/[,，、\n]/)).map(item => String(item).trim()).filter(Boolean);

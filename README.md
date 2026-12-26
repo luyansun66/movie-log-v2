@@ -14,7 +14,7 @@ node server.mjs
 
 旧版若在本机运行，请使用不同端口（例如 4173），让两个版本各自在独立 origin 下运行。不要把此目录挂在旧版服务器的子路径下：子路径共享 IndexedDB、Cache Storage 和 Service Worker 控制范围。
 
-改动前端资源后，请整体递增资产版本号（当前为 20261226-90），并同步更新 `index.html` 的资源 URL、`src` 内 import 查询串和 `sw.js` 的 `SHELL` / `CACHE_NAME`，避免手机上命中新旧混合缓存。
+改动前端资源后，请整体递增资产版本号（当前为 20261226-91），并同步更新 `index.html` 的资源 URL、`src` 内 import 查询串和 `sw.js` 的 `SHELL` / `CACHE_NAME`，避免手机上命中新旧混合缓存。
 
 部署时使用单独的主机名或子域名。备份格式标记为 `mujian-modern-archive`，版本为 1；导入器只接受该格式。
 

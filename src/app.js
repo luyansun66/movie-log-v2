@@ -1,12 +1,12 @@
-import { createArchiveStore } from './store.js?v=20261226-92';
-import { orderedFilms } from './model.js?v=20261226-92';
-import { createNavigation, createNavigationState } from './navigation.js?v=20261226-92';
-import { renderPosterWall } from './poster-wall.js?v=20261226-92';
-import { renderViewingCards } from './viewing-cards.js?v=20261226-92';
-import { openFilmDetail } from './detail.js?v=20261226-92';
-import { renderAddMovies } from './add-movies.js?v=20261226-92';
-import { homeScreenMarkup } from './home-screen.js?v=20261226-92';
-import { openLibrarySearchPanel } from './library-search.js?v=20261226-92';
+import { createArchiveStore } from './store.js?v=20261226-93';
+import { orderedFilms } from './model.js?v=20261226-93';
+import { createNavigation, createNavigationState } from './navigation.js?v=20261226-93';
+import { renderPosterWall } from './poster-wall.js?v=20261226-93';
+import { renderViewingCards } from './viewing-cards.js?v=20261226-93';
+import { openFilmDetail } from './detail.js?v=20261226-93';
+import { renderAddMovies } from './add-movies.js?v=20261226-93';
+import { homeScreenMarkup } from './home-screen.js?v=20261226-93';
+import { openLibrarySearchPanel } from './library-search.js?v=20261226-93';
 
 const store = createArchiveStore();
 const appShell = document.querySelector('#app');
@@ -21,6 +21,8 @@ const navigationState = createNavigationState();
 const librarySearchTrigger = document.querySelector('#library-search-trigger');
 let librarySearch = null;
 let librarySearchOpening = false;
+let statsPage = null;
+let statsPageOpening = false;
 
 function showToast(message) {
   toast.textContent = message; toast.classList.add('visible'); clearTimeout(toastTimer);
@@ -76,6 +78,52 @@ function closeLibrarySearch(options) {
   librarySearch?.close(options);
 }
 
+async function openStatsPage() {
+  if (statsPage?.isOpen() || statsPageOpening || detailHandle) return;
+  statsPageOpening = true;
+  try {
+    const [{ openStatsPagePanel }, { films, viewings }] = await Promise.all([
+      import('./stats-page.js?v=20261226-93'),
+      loadLibraryData()
+    ]);
+    if (statsPage?.isOpen()) return;
+    statsPage = openStatsPagePanel({
+      root: overlayRoot,
+      trigger: document.querySelector('#history-stats-trigger'),
+      films, viewings,
+      onOpenFilm: (film, sourceElement) => {
+        if (detailHandle) return;
+        statsPage?.setInert(true);
+        showDetail(film, sourceElement).catch(error => {
+          console.error(error);
+          if (statsPage?.isOpen()) statsPage.setInert(false);
+          showToast('打开详情失败，请重试');
+        });
+      },
+      onClose: () => { statsPage = null; }
+    });
+  } catch (error) {
+    console.error(error);
+    showToast('统计页暂时无法打开，请重试');
+  } finally {
+    statsPageOpening = false;
+  }
+}
+
+async function refreshStatsPage() {
+  const page = statsPage;
+  if (!page?.isOpen()) return;
+  try {
+    const { films, viewings } = await loadLibraryData();
+    if (statsPage !== page || !page.isOpen()) return;
+    page.update(films, viewings);
+  } catch (error) { console.error(error); }
+}
+
+function closeStatsPage(options) {
+  statsPage?.close(options);
+}
+
 async function showHome() {
   const requestId = navigationState.begin('home');
   route = navigationState.active; nav.setActive(route);
@@ -99,7 +147,8 @@ async function showHistory(preferredId = selectedHistoryId) {
   renderViewingCards(viewRoot, films, viewings, preferredId, {
     onSelect: id => { selectedHistoryId = id || null; },
     onAdd: () => showAdd(),
-    onOpen: (film, sourceElement) => showDetail(film, sourceElement)
+    onOpen: (film, sourceElement) => showDetail(film, sourceElement),
+    onStats: () => openStatsPage()
   });
 }
 
@@ -114,6 +163,10 @@ async function showDetail(film, sourceElement) {
       if (librarySearch?.isOpen()) {
         librarySearch.setInert(false);
         if (refreshHistory) refreshLibrarySearch(film.id);
+      }
+      if (statsPage?.isOpen()) {
+        statsPage.setInert(false);
+        if (refreshHistory) refreshStatsPage();
       }
     },
     onRewatch: selected => { const closing = detailHandle?.close(); Promise.resolve(closing).then(() => showAdd(selected.id)); },
@@ -137,6 +190,7 @@ async function showDetail(film, sourceElement) {
     onDeleteViewing: async (viewingId, deleteFilm) => {
       await detailHandle?.close();
       closeLibrarySearch({ restoreFocus: false });
+      closeStatsPage({ restoreFocus: false });
       if (deleteFilm) await store.deleteFilm(film.id); else await store.deleteViewing(viewingId);
       if (deleteFilm) await showHome();
       else { await showHistory(film.id); showToast('观影记录已删除'); }
@@ -177,7 +231,7 @@ const nav = createNavigation({ root: document.querySelector('#tab-bar'), onNavig
 librarySearchTrigger?.addEventListener('click', () => { openLibrarySearch(); });
 window.addEventListener('keydown', event => {
   if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 'k') return;
-  if (detailHandle) return;
+  if (detailHandle || statsPage?.isOpen()) return;
   event.preventDefault();
   if (librarySearch?.isOpen()) librarySearch.focus();
   else openLibrarySearch();
@@ -192,5 +246,5 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       location.reload();
     });
   }
-  navigator.serviceWorker.register('./sw.js?v=20261226-92', { scope: './' }).catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=20261226-93', { scope: './' }).catch(() => {});
 }

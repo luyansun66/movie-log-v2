@@ -1,0 +1,475 @@
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-93';
+import { formatCalendarDate } from './release-date.js?v=20261226-93';
+import { localDateString } from './model.js?v=20261226-93';
+import { COUNTRY_ALIASES, COUNTRY_LABELS, WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX } from './world-map-data.js?v=20261226-93';
+import {
+  availableYears,
+  buildMonthGrid,
+  getPeriodViewings,
+  shiftMonth,
+  summarizeCountries,
+  summarizePeriod,
+  WEEKDAY_LABELS
+} from './statistics.js?v=20261226-93';
+
+const pad = value => String(value).padStart(2, '0');
+const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
+const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+const CHEVRON_LEFT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>';
+const CHEVRON_RIGHT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg>';
+const CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+
+function formatAge(value) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '—';
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+function weekdayName(date) {
+  const [year, month, day] = String(date).split('-').map(Number);
+  return '星期' + WEEKDAY_LABELS[new Date(year, month - 1, day).getDay()];
+}
+
+function compareDayEntries(a, b) {
+  return String(a.viewing.createdAt || '').localeCompare(String(b.viewing.createdAt || ''))
+    || String(a.viewing.id || '').localeCompare(String(b.viewing.id || ''));
+}
+
+function groupByDate(entries) {
+  const byDate = new Map();
+  for (const entry of entries) {
+    const date = entry.viewing.watchedOn;
+    const list = byDate.get(date);
+    if (list) list.push(entry); else byDate.set(date, [entry]);
+  }
+  for (const list of byDate.values()) list.sort(compareDayEntries);
+  return byDate;
+}
+
+function mapLevel(filmCount) {
+  if (filmCount >= 4) return 3;
+  if (filmCount >= 2) return 2;
+  return 1;
+}
+
+export function openStatsPagePanel({
+  root, trigger, films = [], viewings = [], onOpenFilm, onClose
+} = {}) {
+  const app = document.querySelector('#app');
+  const dock = document.querySelector('#tab-dock') || document.querySelector('#tab-bar');
+  const previousInert = [app?.inert, dock?.inert];
+  if (app) app.inert = true;
+  if (dock) dock.inert = true;
+  trigger?.setAttribute('aria-expanded', 'true');
+
+  const today = localDateString(new Date());
+  const currentYear = Number(today.slice(0, 4));
+  const currentMonth = Number(today.slice(5, 7));
+  const state = { view: 'month', year: currentYear, month: currentMonth, mapScope: 'period' };
+  let currentFilms = films;
+  let currentViewings = viewings;
+  let currentFilmsById = new Map(films.map(film => [film.id, film]));
+  let currentJourney = null;
+  let closed = false;
+
+  const overlay = document.createElement('section');
+  overlay.className = 'stats-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'stats-title');
+  overlay.innerHTML =
+    '<div class="stats-page">' +
+      '<header class="stats-topbar">' +
+        '<button class="stats-back" type="button" data-stats-close aria-label="返回观影记录">' + BACK_ICON + '</button>' +
+        '<h1 class="stats-title" id="stats-title">观影统计</h1>' +
+        '<span class="stats-topbar__spacer" aria-hidden="true"></span>' +
+      '</header>' +
+      '<div class="stats-content" data-stats-content></div>' +
+    '</div>';
+  root.append(overlay);
+
+  const content = overlay.querySelector('[data-stats-content]');
+  const closeButton = overlay.querySelector('[data-stats-close]');
+
+  const close = ({ restoreFocus = true } = {}) => {
+    if (closed) return;
+    closed = true;
+    overlay.remove();
+    if (app) app.inert = previousInert[0];
+    if (dock) dock.inert = previousInert[1];
+    trigger?.setAttribute('aria-expanded', 'false');
+    onClose?.();
+    if (restoreFocus) {
+      const target = trigger?.isConnected ? trigger : document.querySelector('#history-stats-trigger');
+      target?.focus?.({ preventScroll: true });
+    }
+  };
+
+  const setInert = value => { overlay.inert = Boolean(value); };
+
+  const getBounds = () => {
+    const years = availableYears(currentViewings, currentYear);
+    const minYear = years[years.length - 1];
+    const maxYear = Math.min(currentYear, years[0]);
+    return { years, minYear, maxYear };
+  };
+
+  const clampState = () => {
+    const { minYear, maxYear } = getBounds();
+    state.year = Math.max(minYear, Math.min(maxYear, state.year));
+    const maxMonth = state.year === currentYear ? currentMonth : 12;
+    state.month = Math.max(1, Math.min(maxMonth, state.month));
+  };
+
+  const openFilm = (film, sourceElement) => {
+    if (film) onOpenFilm?.(film, sourceElement);
+  };
+
+  const openDayDialog = date => {
+    const entries = getPeriodViewings(currentFilms, currentViewings, { year: state.year, month: state.month })
+      .filter(entry => entry.viewing.watchedOn === date)
+      .sort(compareDayEntries);
+    if (!entries.length) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'stats-day-dialog';
+    dialog.setAttribute('aria-labelledby', 'stats-day-title');
+    const rows = entries.map(entry => {
+      const film = entry.film;
+      const viewing = entry.viewing;
+      const rating = viewing.rating === undefined || viewing.rating === null || viewing.rating === ''
+        ? '' : '<span class="stats-day-row__rating">' + escapeHTML(viewing.rating) + ' 星</span>';
+      const place = viewing.place ? '<span>' + escapeHTML(viewing.place) + '</span>' : '';
+      return '<button class="stats-day-row" type="button" data-stats-day-film="' + escapeHTML(film.id) + '">' +
+        '<span class="stats-day-row__poster" aria-hidden="true">' + filmPoster(film, 'stats-day-row__poster-image') + '</span>' +
+        '<span class="stats-day-row__copy"><strong>' + escapeHTML(film.title) + '</strong>' +
+          '<span class="stats-day-row__meta">' + rating + place + '</span></span>' +
+        '<span class="stats-day-row__chevron" aria-hidden="true">›</span>' +
+      '</button>';
+    }).join('');
+    dialog.innerHTML =
+      '<div class="stats-day-dialog__sheet">' +
+        '<header class="stats-day-dialog__header">' +
+          '<div><p class="stats-day-dialog__eyebrow">' + escapeHTML(weekdayName(date)) + '</p>' +
+            '<h2 id="stats-day-title">' + escapeHTML(formatCalendarDate(date) || date) + '</h2></div>' +
+          '<button class="stats-day-dialog__close" type="button" data-stats-day-close aria-label="关闭当天记录">' + CLOSE_ICON + '</button>' +
+        '</header>' +
+        '<p class="stats-day-dialog__count">' + entries.length + ' 场观影</p>' +
+        '<div class="stats-day-dialog__rows">' + rows + '</div>' +
+      '</div>';
+    overlay.append(dialog);
+    dialog.querySelector('[data-stats-day-close]').addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+    dialog.querySelectorAll('[data-stats-day-film]').forEach(button => {
+      button.addEventListener('click', () => {
+        const film = currentFilmsById.get(button.dataset.statsDayFilm);
+        if (!film) return;
+        dialog.close();
+        openFilm(film, button);
+      });
+    });
+    dialog.addEventListener('close', () => dialog.remove());
+    dialog.showModal();
+  };
+
+  const updateMapSelection = region => {
+    const group = currentJourney?.groups.find(item => item.region === region);
+    const info = overlay.querySelector('[data-stats-map-info]');
+    if (!group || !info) return;
+    let text = group.label + ' · ' + group.filmCount + ' 部电影 · ' + group.viewingCount + ' 场';
+    if (group.subregions.length) {
+      text += '（' + group.subregions.map(subregion => subregion.label + ' ' + subregion.filmCount + ' 部').join(' · ') + '）';
+    }
+    info.textContent = text;
+    overlay.querySelectorAll('.stats-map__country.is-selected, .stats-journey__row.is-selected')
+      .forEach(element => element.classList.remove('is-selected'));
+    overlay.querySelectorAll('[data-stats-map-region="' + CSS.escape(region) + '"]')
+      .forEach(element => element.classList.add('is-selected'));
+  };
+
+  const renderControls = (years) => {
+    const monthView = state.view === 'month';
+    const maxMonth = state.year === currentYear ? currentMonth : 12;
+    const monthOptions = Array.from({ length: maxMonth }, (_, index) => index + 1);
+    const periodIndex = state.year * 12 + state.month - 1;
+    const minIndex = years[years.length - 1] * 12;
+    const maxIndex = currentYear * 12 + currentMonth - 1;
+    const canPrev = monthView ? periodIndex > minIndex : state.year > years[years.length - 1];
+    const canNext = monthView ? periodIndex < maxIndex : state.year < currentYear;
+    return '<div class="stats-controls">' +
+      '<div class="stats-view-toggle" role="group" aria-label="日历视图">' +
+        '<button class="stats-view-toggle__button" type="button" data-stats-view="month" aria-pressed="' + String(monthView) + '">月</button>' +
+        '<button class="stats-view-toggle__button" type="button" data-stats-view="year" aria-pressed="' + String(!monthView) + '">年</button>' +
+      '</div>' +
+      '<div class="stats-period" role="group" aria-label="选择统计时间">' +
+        '<button class="stats-period__arrow" type="button" data-stats-prev aria-label="' + (monthView ? '上一月' : '上一年') + '"' + (canPrev ? '' : ' disabled') + '>' + CHEVRON_LEFT + '</button>' +
+        '<label class="stats-select"><span class="stats-select__label">年份</span>' +
+          '<select class="stats-select__control" data-stats-year-select aria-label="年份">' +
+            years.map(year => '<option value="' + year + '"' + (year === state.year ? ' selected' : '') + '>' + year + '年</option>').join('') +
+          '</select></label>' +
+        (monthView ? '<label class="stats-select"><span class="stats-select__label">月份</span>' +
+          '<select class="stats-select__control" data-stats-month-select aria-label="月份">' +
+            monthOptions.map(month => '<option value="' + month + '"' + (month === state.month ? ' selected' : '') + '>' + month + '月</option>').join('') +
+          '</select></label>' : '') +
+        '<button class="stats-period__arrow" type="button" data-stats-next aria-label="' + (monthView ? '下一月' : '下一年') + '"' + (canNext ? '' : ' disabled') + '>' + CHEVRON_RIGHT + '</button>' +
+      '</div>' +
+    '</div>';
+  };
+
+  const renderOverview = summary => {
+    const title = state.view === 'year' ? state.year + '年观影数据' : state.month + '月观影数据';
+    return '<section class="stats-card stats-overview" aria-labelledby="stats-overview-title">' +
+      '<header class="stats-card__head"><h2 id="stats-overview-title">' + title + '</h2></header>' +
+      '<div class="stats-overview__metrics">' +
+        '<div class="stats-overview__metric"><strong>' + summary.viewingCount + '<small>场</small></strong><span>观影场次</span></div>' +
+        '<div class="stats-overview__metric"><strong>' + summary.dayCount + '<small>天</small></strong><span>观影天数</span></div>' +
+      '</div>' +
+      (summary.viewingCount ? '' : '<p class="stats-card__empty">这个时期还没有观影记录。</p>') +
+    '</section>';
+  };
+
+  const renderMonthCalendar = (year, month, byDate) => {
+    const weeks = buildMonthGrid(year, month);
+    const cells = weeks.flat().map(cell => {
+      if (!cell) return '<span class="stats-day stats-day--blank" aria-hidden="true"></span>';
+      const entries = byDate.get(cell.date) || [];
+      const isToday = cell.date === today;
+      const number = '<span class="stats-day__number">' + cell.day + '</span>';
+      if (!entries.length) {
+        return '<span class="stats-day' + (isToday ? ' is-today' : '') + '">' + number + '</span>';
+      }
+      const titles = entries.map(entry => '《' + entry.film.title + '》').join('、');
+      const label = (isToday ? '今天，' : '') + month + '月' + cell.day + '日，' + entries.length + ' 场观影：' + titles;
+      const posters = entries.slice(0, 2).map(entry => '<span class="stats-day__poster">' + filmPoster(entry.film, 'stats-day__poster-image') + '</span>').join('');
+      const extra = entries.length > 2 ? '<span class="stats-day__more" aria-hidden="true">+' + (entries.length - 2) + '</span>' : '';
+      return '<button class="stats-day stats-day--viewed' + (isToday ? ' is-today' : '') + '" type="button" data-stats-day="' + cell.date + '" aria-label="' + escapeHTML(label) + '">' +
+        number + '<span class="stats-day__posters" aria-hidden="true">' + posters + '</span>' + extra +
+      '</button>';
+    }).join('');
+    const empty = byDate.size ? '' : '<p class="stats-calendar__empty">这个月还没有观影记录。</p>';
+    return '<div class="stats-month">' +
+      '<div class="stats-weekdays" aria-hidden="true">' + WEEKDAY_LABELS.map(label => '<span>' + label + '</span>').join('') + '</div>' +
+      '<div class="stats-month-grid">' + cells + '</div>' + empty +
+    '</div>';
+  };
+
+  const renderYearCalendar = (year, byDate) => {
+    const months = Array.from({ length: 12 }, (_, index) => {
+      const month = index + 1;
+      const weeks = buildMonthGrid(year, month);
+      const cells = weeks.flat().map(cell => {
+        if (!cell) return '<span class="stats-mini-day stats-mini-day--blank" aria-hidden="true"></span>';
+        const entries = byDate.get(cell.date) || [];
+        const isToday = cell.date === today;
+        const poster = entries.length ? '<span class="stats-mini-day__poster" aria-hidden="true">' + filmPoster(entries[0].film, 'stats-mini-day__image') + '</span>' : '';
+        const badge = entries.length > 1 ? '<span class="stats-mini-day__badge" aria-hidden="true">' + entries.length + '</span>' : '';
+        return '<span class="stats-mini-day' + (entries.length ? ' stats-mini-day--viewed' : '') + (isToday ? ' is-today' : '') + '">' +
+          '<span class="stats-mini-day__number">' + cell.day + '</span>' + poster + badge + '</span>';
+      }).join('');
+      const monthEntries = [...byDate.entries()].filter(([date]) => date.startsWith(year + '-' + pad(month) + '-')).reduce((sum, [, entries]) => sum + entries.length, 0);
+      const label = year + '年' + month + '月，' + monthEntries + ' 场观影，查看月历';
+      return '<button class="stats-year-month' + (year === currentYear && month === currentMonth ? ' is-current-month' : '') + '" type="button" data-stats-month="' + month + '" aria-label="' + escapeHTML(label) + '">' +
+        '<span class="stats-year-month__title">' + MONTH_NAMES[index] + '</span>' +
+        '<span class="stats-year-month__grid" aria-hidden="true">' + cells + '</span>' +
+      '</button>';
+    }).join('');
+    return '<div class="stats-year">' + months + '</div>';
+  };
+
+  const renderCalendar = (summary, byDate) => {
+    return '<section class="stats-card stats-calendar" aria-labelledby="stats-calendar-title">' +
+      '<header class="stats-card__head"><h2 id="stats-calendar-title">观影日历</h2></header>' +
+      (state.view === 'year' ? renderYearCalendar(state.year, byDate) : renderMonthCalendar(state.year, state.month, byDate)) +
+    '</section>';
+  };
+
+  const renderAge = age => {
+    if (!age.eligibleCount) {
+      return '<section class="stats-card stats-age" aria-labelledby="stats-age-title">' +
+        '<header class="stats-card__head"><h2 id="stats-age-title">片龄</h2><span class="stats-card__eyebrow">时光机</span></header>' +
+        '<p class="stats-card__empty">还没有可以计算片龄的观影记录。</p>' +
+      '</section>';
+    }
+    const maxCount = Math.max(...age.decades.map(decade => decade.count), 1);
+    const decades = age.decades.map(decade => {
+      const height = decade.count ? Math.max(6, Math.round(decade.count / maxCount * 100)) : 0;
+      return '<span class="stats-age__decade" title="' + decade.decade + '年代 · ' + decade.count + ' 场">' +
+        '<span class="stats-age__bar" style="height:' + height + '%"></span>' +
+        '<span class="stats-age__decade-label">' + decade.decade + '</span>' +
+      '</span>';
+    }).join('');
+    const oldest = age.oldest;
+    return '<section class="stats-card stats-age" aria-labelledby="stats-age-title">' +
+      '<header class="stats-card__head"><h2 id="stats-age-title">片龄</h2><span class="stats-card__eyebrow">时光机</span></header>' +
+      '<div class="stats-age__hero">' +
+        '<div class="stats-age__average">' +
+          '<span class="stats-age__number">' + formatAge(age.average) + '</span><span class="stats-age__unit">年</span>' +
+          '<p class="stats-age__label">平均片龄</p>' +
+          '<p class="stats-age__sub">平均上映于 ' + Math.round(age.averageReleaseYear) + ' 年</p>' +
+        '</div>' +
+        '<button class="stats-age__oldest" type="button" data-stats-film-id="' + escapeHTML(oldest.film.id) + '" aria-label="最老的一部：' + escapeHTML(oldest.film.title) + '，' + oldest.releaseYear + ' 年">' +
+          '<span class="stats-age__oldest-poster">' + filmPoster(oldest.film, 'stats-age__poster-image') + '</span>' +
+          '<span class="stats-age__oldest-copy"><span class="stats-age__oldest-label">最老的一部</span>' +
+            '<strong>' + escapeHTML(oldest.film.title) + '</strong><span>' + oldest.releaseYear + ' 年</span></span>' +
+        '</button>' +
+      '</div>' +
+      '<div class="stats-age__decades" role="img" aria-label="电影上映年代分布">' + decades + '</div>' +
+    '</section>';
+  };
+
+  const renderJourney = periodEntries => {
+    const scopeViewings = state.mapScope === 'all' ? currentViewings : periodEntries.map(entry => entry.viewing);
+    const journey = summarizeCountries(currentFilms, scopeViewings, { aliases: COUNTRY_ALIASES, labels: COUNTRY_LABELS });
+    currentJourney = journey;
+    const groups = new Map(journey.groups.map(group => [group.region, group]));
+    const paths = WORLD_MAP_PATHS.map(feature => {
+      const group = groups.get(feature.region);
+      const level = group ? mapLevel(group.filmCount) : 0;
+      return '<path class="stats-map__country' + (level ? ' is-visited stats-map__country--' + level : '') + '" d="' + feature.d + '"' +
+        (feature.region ? ' data-stats-map-region="' + feature.region + '"' : '') + '></path>';
+    }).join('');
+    const scopeLabel = state.mapScope === 'all' ? '至今' : '本期';
+    const scopeSummary = journey.regionCount
+      ? scopeLabel + '抵达 ' + journey.regionCount + ' 个国家 / 地区'
+      : scopeLabel + '还没有可标记的国家 / 地区';
+    const rows = journey.groups.map(group => {
+      const subregions = group.subregions.length
+        ? '<span class="stats-journey__subregions">' + group.subregions.map(subregion =>
+            escapeHTML(subregion.label) + ' ' + subregion.filmCount + ' 部').join(' · ') + '</span>'
+        : '';
+      return '<button class="stats-journey__row" type="button" data-stats-map-region="' + group.region + '">' +
+        '<span class="stats-journey__name">' + escapeHTML(group.label) + '</span>' +
+        '<span class="stats-journey__count">' + group.filmCount + ' 部 · ' + group.viewingCount + ' 场</span>' +
+        subregions +
+      '</button>';
+    }).join('');
+    const unmapped = journey.unmapped.filmCount
+      ? '<p class="stats-journey__note">另有 ' + journey.unmapped.filmCount + ' 部电影的国家 / 地区未识别，暂未标在地图上。</p>' : '';
+    return '<section class="stats-card stats-journey" aria-labelledby="stats-journey-title">' +
+      '<header class="stats-card__head stats-journey__head">' +
+        '<div><h2 id="stats-journey-title">银幕旅程</h2><span class="stats-card__eyebrow">世界地图</span></div>' +
+        '<div class="stats-segmented" role="group" aria-label="银幕旅程范围">' +
+          '<button type="button" data-stats-map-scope="period" aria-pressed="' + String(state.mapScope === 'period') + '">本期</button>' +
+          '<button type="button" data-stats-map-scope="all" aria-pressed="' + String(state.mapScope === 'all') + '">累计</button>' +
+        '</div>' +
+      '</header>' +
+      '<p class="stats-journey__summary">' + scopeSummary + '</p>' +
+      '<div class="stats-map-wrap">' +
+        '<svg class="stats-map" viewBox="' + WORLD_MAP_VIEWBOX + '" role="img" aria-label="世界地图，标记看过的电影的国家和地区">' + paths + '</svg>' +
+      '</div>' +
+      '<p class="stats-journey__info" data-stats-map-info role="status" aria-live="polite">点击地图上的国家查看对应的电影与场次。</p>' +
+      (rows ? '<div class="stats-journey__rows">' + rows + '</div>' : '') + unmapped +
+    '</section>';
+  };
+
+  const render = ({ focusSelector } = {}) => {
+    clampState();
+    const { years } = getBounds();
+    currentFilmsById = new Map(currentFilms.map(film => [film.id, film]));
+    const period = summarizePeriod(currentFilms, currentViewings, {
+      year: state.year,
+      month: state.view === 'month' ? state.month : null
+    });
+    const byDate = groupByDate(period.entries);
+    content.innerHTML =
+      renderControls(years) +
+      renderOverview(period) +
+      renderCalendar(period, byDate) +
+      renderAge(period.age) +
+      renderJourney(period.entries);
+    if (focusSelector) content.querySelector(focusSelector)?.focus({ preventScroll: true });
+  };
+
+  const shiftPeriod = delta => {
+    if (state.view === 'month') {
+      const { minYear } = getBounds();
+      const next = shiftMonth(state.year, state.month, delta);
+      const index = next.year * 12 + next.month - 1;
+      if (next.year < minYear || index > currentYear * 12 + currentMonth - 1) return;
+      state.year = next.year;
+      state.month = next.month;
+    } else {
+      const { minYear } = getBounds();
+      const next = state.year + delta;
+      if (next < minYear || next > currentYear) return;
+      state.year = next;
+    }
+    render({ focusSelector: delta < 0 ? '[data-stats-prev]' : '[data-stats-next]' });
+  };
+
+  overlay.addEventListener('click', event => {
+    if (event.target.closest('[data-stats-close]')) { close(); return; }
+    const viewButton = event.target.closest('[data-stats-view]');
+    if (viewButton) {
+      state.view = viewButton.dataset.statsView;
+      render({ focusSelector: '[data-stats-view="' + state.view + '"]' });
+      return;
+    }
+    if (event.target.closest('[data-stats-prev]')) { shiftPeriod(-1); return; }
+    if (event.target.closest('[data-stats-next]')) { shiftPeriod(1); return; }
+    const monthButton = event.target.closest('[data-stats-month]');
+    if (monthButton) {
+      state.view = 'month';
+      state.month = Number(monthButton.dataset.statsMonth);
+      render({ focusSelector: '[data-stats-month-select]' });
+      return;
+    }
+    const dayButton = event.target.closest('[data-stats-day]');
+    if (dayButton) {
+      const date = dayButton.dataset.statsDay;
+      const entries = getPeriodViewings(currentFilms, currentViewings, { year: state.year, month: state.month })
+        .filter(entry => entry.viewing.watchedOn === date);
+      if (entries.length === 1) openFilm(entries[0].film, dayButton);
+      else openDayDialog(date);
+      return;
+    }
+    const mapButton = event.target.closest('[data-stats-map-region]');
+    if (mapButton) { updateMapSelection(mapButton.dataset.statsMapRegion); return; }
+    const scopeButton = event.target.closest('[data-stats-map-scope]');
+    if (scopeButton) {
+      state.mapScope = scopeButton.dataset.statsMapScope;
+      render({ focusSelector: '[data-stats-map-scope="' + state.mapScope + '"]' });
+      return;
+    }
+    const filmButton = event.target.closest('[data-stats-film-id]');
+    if (filmButton) {
+      openFilm(currentFilmsById.get(filmButton.dataset.statsFilmId), filmButton);
+    }
+  });
+  overlay.addEventListener('change', event => {
+    if (event.target.matches('[data-stats-year-select]')) {
+      state.year = Number(event.target.value);
+      render({ focusSelector: '[data-stats-year-select]' });
+    } else if (event.target.matches('[data-stats-month-select]')) {
+      state.month = Number(event.target.value);
+      render({ focusSelector: '[data-stats-month-select]' });
+    }
+  });
+  overlay.addEventListener('pointerover', event => {
+    const path = event.target.closest?.('.stats-map__country.is-visited');
+    if (path?.dataset.statsMapRegion) updateMapSelection(path.dataset.statsMapRegion);
+  });
+  closeButton.addEventListener('click', () => close());
+  overlay.addEventListener('keydown', event => {
+    if (overlay.querySelector('dialog[open]')) return;
+    if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+    if (event.key !== 'Tab') return;
+    const focusable = [...overlay.querySelectorAll('button, select, input, [href], [tabindex]:not([tabindex="-1"])')]
+      .filter(element => !element.disabled && !element.hidden && element.getClientRects().length);
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!first) return;
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
+
+  const update = (nextFilms, nextViewings) => {
+    currentFilms = nextFilms;
+    currentViewings = nextViewings;
+    render();
+  };
+  const focus = () => closeButton.focus({ preventScroll: true });
+
+  render();
+  closeButton.focus({ preventScroll: true });
+  return { overlay, close, update, focus, setInert, isOpen: () => !closed };
+}

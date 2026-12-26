@@ -1,6 +1,6 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261226-93';
-import { projectHistory } from './model.js?v=20261226-93';
-import { rubberband, swipeStep } from './gestures.js?v=20261226-93';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261226-94';
+import { projectHistory } from './model.js?v=20261226-94';
+import { rubberband, swipeStep } from './gestures.js?v=20261226-94';
 
 function shortDate(value) {
   const [year, month, day] = value.split('-').map(Number);
@@ -32,7 +32,7 @@ export function renderViewingCards(container, films, viewings, selectedFilmId, {
   const history = projectHistory(films, viewings);
   const cardsMarkup = history.map((film, index) => viewingCardMarkup(film, index)).join('');
   const statsButton = history.length
-    ? '<button class="history-stats-trigger" id="history-stats-trigger" type="button" data-history-stats aria-label="观影统计与日历" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V10m5 9V5m5 14v-8m5 8V3"/></svg></button>'
+    ? '<button class="history-stats-trigger" id="history-stats-trigger" type="button" data-history-stats aria-label="观影统计与日历" aria-haspopup="dialog" aria-expanded="false"><img class="history-stats-trigger__icon" src="./assets/clapperboard-reel-logo-gray.svg?v=20261226-94" alt="" aria-hidden="true" width="26" height="26" draggable="false"></button>'
     : '';
   container.innerHTML = '<section class="screen history-screen" aria-label="观影记录">' + statsButton +
     (history.length ? '<div class="viewing-stage"><div class="viewing-track" aria-label="左右滑动浏览电影">' + cardsMarkup + '</div></div><div class="history-position" aria-live="polite"></div>' : '<div class="empty-state"><span class="empty-mark">' + icon('history') + '</span><h2>这里会记下你的观影时刻</h2><p>添加一部电影和首次观看记录，之后随时回来回顾。</p><button class="primary-button" type="button" data-empty-add>＋ 添加电影</button></div>') + '</section>';

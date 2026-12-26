@@ -98,9 +98,10 @@ test('bottom dock keeps three navigation tabs and adds a separate circular searc
   assert.match(css, /\.tab-bar \{[^}]*flex:\s*1 1 auto/);
   const triggerRule = /\.library-search-trigger \{([^}]*)\}/.exec(css)?.[1] || '';
   assert.match(triggerRule, /border-radius:\s*50%/);
-  assert.match(triggerRule, /background:\s*transparent/);
+  assert.match(triggerRule, /background:\s*rgba\(15,23,42,\.055\)/);
+  assert.match(triggerRule, /backdrop-filter:\s*blur\(24px\) saturate\(180%\)/);
+  assert.match(triggerRule, /box-shadow:\s*0 10px 30px rgba\(15,23,42,\.10\), 0 2px 6px rgba\(15,23,42,\.04\), inset 0 1px 0 rgba\(255,255,255,\.55\)/);
   assert.match(triggerRule, /color:\s*var\(--muted\)/);
-  assert.doesNotMatch(triggerRule, /backdrop-filter/);
   assert.match(css, /\.library-search-trigger:focus-visible \{ color: var\(--ink\); \}/);
   assert.match(css, /\.library-search-trigger:hover \{ color: var\(--ink\); \}/);
   assert.match(css, /\.library-search-trigger\[aria-expanded="true"\] \{ color: var\(--ink\)/);

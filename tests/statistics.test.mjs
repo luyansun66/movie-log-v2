@@ -105,6 +105,7 @@ test('statistics page is wired to an icon-only history entry and cached with the
   const sw = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
   const statsPage = await readFile(new URL('../src/stats-page.js', import.meta.url), 'utf8');
   const viewingCss = await readFile(new URL('../styles/viewing.css', import.meta.url), 'utf8');
+  const statsCss = await readFile(new URL('../styles/stats.css', import.meta.url), 'utf8');
   assert.match(viewingCards, /class="history-stats-trigger"/);
   assert.match(viewingCards, /aria-label="观影统计与日历"/);
   assert.match(viewingCards, /class="history-stats-trigger__icon"/);
@@ -113,6 +114,8 @@ test('statistics page is wired to an icon-only history entry and cached with the
   assert.match(viewingCss, /\.history-stats-trigger \{[^}]*width:\s*40px;[^}]*height:\s*40px;[^}]*background:\s*transparent/);
   assert.match(viewingCss, /\.history-stats-trigger \{[^}]*border:\s*1px solid rgba\(15,23,42,\.06\);[^}]*box-shadow:\s*none/);
   assert.match(viewingCss, /\.history-stats-trigger__icon \{[^}]*width:\s*26px;[^}]*height:\s*26px/);
+  assert.match(statsCss, /\.stats-topbar \{[^}]*grid-template-columns:\s*40px 1fr 40px/);
+  assert.match(statsCss, /\.stats-back \{[^}]*width:\s*40px;[^}]*height:\s*40px/);
   assert.match(app, /onStats:\s*\(\)\s*=>\s*openStatsPage\(\)/);
   assert.match(app, /import\('\.\/stats-page\.js\?v=/);
   assert.match(html, /styles\/stats\.css\?v=/);

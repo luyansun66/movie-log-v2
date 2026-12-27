@@ -1,8 +1,8 @@
 .stats-overlay { position: fixed; z-index: 46; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--page-bg); color: var(--ink); animation: stats-page-in 260ms var(--ease-out) both; }
 @keyframes stats-page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 .stats-page { width: min(100%, 720px); margin: 0 auto; padding: 0 16px calc(var(--safe-bottom) + 32px); }
-.stats-topbar { position: sticky; z-index: 5; top: 0; display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; padding: calc(var(--safe-top) + 10px) 0 8px; background: var(--page-bg); }
-.stats-back { display: grid; width: 44px; height: 44px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgba(17,24,39,.055); color: var(--ink); cursor: pointer; }
+.stats-topbar { position: sticky; z-index: 5; top: 0; display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; padding: calc(var(--safe-top) + 10px) 0 8px; background: var(--page-bg); }
+.stats-back { display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgba(17,24,39,.055); color: var(--ink); cursor: pointer; }
 .stats-back svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .stats-title { margin: 0; text-align: center; font-size: 1.06rem; font-weight: 680; letter-spacing: -.025em; }
 .stats-content { display: grid; gap: 14px; }

@@ -1,4 +1,4 @@
-import { normalizeFilm, normalizeViewing } from './model.js?v=20261226-117';
+import { normalizeFilm, normalizeViewing } from './model.js?v=20261226-118';
 
 export const MODERN_DB_NAME = 'mujian-modern-archive-v1';
 export const MODERN_FALLBACK_KEY = 'mujian-modern-archive-fallback-v1';

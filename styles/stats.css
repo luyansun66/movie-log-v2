@@ -112,7 +112,11 @@
 .globe-scope-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; }
 .globe-scope { flex: none; }
 .globe-scope .stats-select__control { min-height: 34px; font-size: .8rem; }
-.globe-summary { margin: 0; color: var(--muted); font-size: .82rem; text-align: center; }
+.globe-summary { display: inline-flex; align-items: flex-start; justify-self: center; gap: 7px; max-width: 100%; margin: 0; padding: 7px 12px 8px; border: 1px solid rgba(15,23,42,.06); border-radius: 999px; background: rgba(17,24,39,.035); color: var(--muted); font-size: .82rem; line-height: 1.4; text-align: left; }
+.globe-summary__icon { flex: none; width: 16px; height: 16px; margin-top: 1px; color: #2f7bf6; }
+.globe-summary__icon svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
+.globe-summary__text { min-width: 0; }
+.globe-summary__count { color: #2f7bf6; font-weight: 650; }
 .globe-stage { position: relative; width: 100%; max-width: 600px; aspect-ratio: 1; margin: 10px auto 20px; touch-action: pan-y; }
 .globe-canvas { display: block; width: 100%; height: 100%; border-radius: 50%; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .globe-country-labels { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
@@ -193,6 +197,7 @@
 @media (prefers-contrast: more) {
   .globe-back, .globe-reset { border: 1px solid var(--ink); background: #fff; }
   .globe-country-label, .globe-films { border-color: var(--ink); }
+  .globe-summary { border-color: var(--ink); background: #fff; color: var(--ink); }
   .globe-country:focus-visible, .globe-canvas:focus-visible { outline-width: 3px; }
   .stats-globe-preview__hint { border-color: var(--ink); background: #fff; color: var(--ink); }
 }

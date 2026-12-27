@@ -1,14 +1,22 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-117';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-118';
 import {
   createGlobeRenderer,
   globeInitialRotation,
   globeRegionRotation,
   clampGlobeZoom,
   clampGlobeTilt
-} from './globe-engine.js?v=20261226-117';
+} from './globe-engine.js?v=20261226-118';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const RESET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>';
+const SUMMARY_GLOBE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg>';
+
+function summaryMarkup(summary) {
+  return '<span class="globe-summary__icon" aria-hidden="true">' + SUMMARY_GLOBE_ICON + '</span>' +
+    '<span class="globe-summary__text">' +
+      escapeHTML(summary).replace(/(\d+)(\s*个国家 \/ 地区)/, '<strong class="globe-summary__count">$1</strong>$2') +
+    '</span>';
+}
 
 const visibleSubregions = group => (group.subregions || []).filter(subregion => subregion.filmCount > 0);
 
@@ -73,7 +81,7 @@ export function openGlobeExplorer({
           '<canvas class="globe-canvas" data-globe-canvas tabindex="0" role="img" aria-label="世界球体地图。左右拖动旋转，双指或滚轮缩放；也可用方向键旋转和倾斜，加减号缩放，Home 重置视角；倾斜角度可用下方滑杆调整。"></canvas>' +
           '<div class="globe-country-labels" data-globe-country-labels aria-hidden="true"></div>' +
         '</div>' +
-        '<p class="globe-summary" id="globe-summary" data-globe-summary>' + escapeHTML(currentSummary) + '</p>' +
+        '<p class="globe-summary" id="globe-summary" data-globe-summary>' + summaryMarkup(currentSummary) + '</p>' +
         '<p class="globe-hint">左右拖动旋转 · 双指或滚轮缩放</p>' +
         '<label class="globe-tilt" data-globe-tilt>' +
           '<span class="globe-tilt__label">视角倾斜</span>' +
@@ -629,7 +637,7 @@ export function openGlobeExplorer({
     currentUnmappedCount = Number(result.unmappedCount) || 0;
     activeRegion = null;
     hoveredRegion = null;
-    summaryEl.textContent = currentSummary;
+    summaryEl.innerHTML = summaryMarkup(currentSummary);
     rowsEl.innerHTML = countryRowsMarkup(currentGroups);
     emptyEl.hidden = currentGroups.length > 0;
     unmappedEl.hidden = !currentUnmappedCount;

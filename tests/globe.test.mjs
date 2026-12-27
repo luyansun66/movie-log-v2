@@ -78,6 +78,8 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(explorer, /globe-country-labels/);
   assert.match(explorer, /globe-country-label__count/);
   assert.match(explorer, /globe-country-label__dot/);
+  assert.match(explorer, /globe-summary__icon/);
+  assert.match(explorer, /globe-summary__count/);
   assert.doesNotMatch(explorer, /globe-legend/);
   assert.doesNotMatch(statsCss, /globe-legend/);
   assert.doesNotMatch(explorer, /class="globe-label"/);

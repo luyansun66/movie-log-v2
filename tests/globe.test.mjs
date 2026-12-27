@@ -75,6 +75,7 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(explorer, /data-globe-year/);
   assert.match(explorer, /data-globe-reset/);
   assert.match(explorer, /data-globe-films/);
+  assert.doesNotMatch(explorer, /方向键也可调整/);
   assert.match(explorer, /tiltByPixels/);
   assert.match(explorer, /zoomAt/);
   assert.match(explorer, /onTouchStart/);

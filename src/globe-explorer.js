@@ -1,11 +1,11 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-111';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-112';
 import {
   createGlobeRenderer,
   globeInitialRotation,
   globeRegionRotation,
   clampGlobeZoom,
   clampGlobeTilt
-} from './globe-engine.js?v=20261226-111';
+} from './globe-engine.js?v=20261226-112';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const RESET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>';
@@ -68,13 +68,13 @@ export function openGlobeExplorer({
           '<label class="stats-select globe-scope"><span class="stats-select__label">年份</span>' +
             '<select class="stats-select__control" data-globe-year aria-label="银幕旅程年份"' + (onYearChange ? '' : ' disabled') + '>' + yearOptions + '</select>' +
           '</label>' +
-          '<p class="globe-summary" id="globe-summary" data-globe-summary>' + escapeHTML(currentSummary) + '</p>' +
         '</div>' +
         '<div class="globe-stage" data-globe-stage>' +
           '<canvas class="globe-canvas" data-globe-canvas tabindex="0" role="img" aria-label="世界球体地图。左右拖动旋转，双指拖动倾斜，双指或滚轮缩放；也可用方向键旋转和倾斜，加减号缩放，Home 重置视角。"></canvas>' +
           '<div class="globe-label" data-globe-label role="status" aria-live="polite" hidden></div>' +
         '</div>' +
-        '<p class="globe-hint">左右拖动旋转 · 双指拖动倾斜 · 双指或滚轮缩放 · 方向键也可调整</p>' +
+        '<p class="globe-summary" id="globe-summary" data-globe-summary>' + escapeHTML(currentSummary) + '</p>' +
+        '<p class="globe-hint">左右拖动旋转 · 双指拖动倾斜 · 双指或滚轮缩放</p>' +
         '<div class="globe-legend" aria-label="地图颜色图例">' +
           '<span class="globe-legend__label">电影数量</span>' +
           '<span class="globe-legend__item"><i class="globe-legend__swatch globe-legend__swatch--1"></i>1 部</span>' +

@@ -1,11 +1,11 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-108';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-109';
 import {
   createGlobeRenderer,
   globeInitialRotation,
   globeRegionRotation,
   clampGlobeZoom,
   clampGlobeTilt
-} from './globe-engine.js?v=20261226-108';
+} from './globe-engine.js?v=20261226-109';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const RESET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>';
@@ -127,6 +127,7 @@ export function openGlobeExplorer({
   let gesturePinched = false;
   let activeRegion = null;
   let hoveredRegion = null;
+  let touchScrollLocked = false;
   let closed = false;
 
   const pointFor = event => {
@@ -208,6 +209,16 @@ export function openGlobeExplorer({
   };
 
   const clearHover = () => setHover(null);
+
+  const lockTouchScroll = () => {
+    touchScrollLocked = true;
+    overlay.classList.add('is-globe-gesturing');
+  };
+
+  const unlockTouchScroll = () => {
+    touchScrollLocked = false;
+    overlay.classList.remove('is-globe-gesturing');
+  };
 
   const stopInertia = () => {
     if (inertiaFrame) cancelAnimationFrame(inertiaFrame);
@@ -337,6 +348,7 @@ export function openGlobeExplorer({
   const resetView = () => {
     stopInertia();
     stopViewAnimation();
+    unlockTouchScroll();
     if (pinchFrame) {
       cancelAnimationFrame(pinchFrame);
       pinchFrame = 0;
@@ -367,6 +379,7 @@ export function openGlobeExplorer({
     if (event.pointerType === 'mouse' && event.button !== 0) return;
     stopInertia();
     stopViewAnimation();
+    if (pointers.size === 0) unlockTouchScroll();
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     try { canvas.setPointerCapture(event.pointerId); } catch { /* pointer capture can be unavailable */ }
     if (pointers.size === 1) {
@@ -385,6 +398,7 @@ export function openGlobeExplorer({
       canvas.style.cursor = 'grabbing';
     } else if (pointers.size === 2) {
       flushRotation();
+      lockTouchScroll();
       drag = null;
       gesturePinched = true;
       clearHover();
@@ -442,6 +456,7 @@ export function openGlobeExplorer({
     flushPinch();
     flushRotation();
     pointers.delete(event.pointerId);
+    if (pointers.size < 2) unlockTouchScroll();
     try { canvas.releasePointerCapture(event.pointerId); } catch { /* already released */ }
     if (pointers.size === 1) {
       const [pointerId, point] = pointers.entries().next().value;
@@ -481,10 +496,26 @@ export function openGlobeExplorer({
     if (!pointers.size) clearHover();
   };
 
+  const onTouchStart = event => {
+    if (event.touches.length >= 2) {
+      event.preventDefault();
+      lockTouchScroll();
+    }
+  };
+
+  const onTouchMove = event => {
+    if (event.touches.length >= 2 || touchScrollLocked) event.preventDefault();
+  };
+
+  const onTouchEnd = event => {
+    if (event.touches.length < 2) unlockTouchScroll();
+  };
+
   const onWheel = event => {
     event.preventDefault();
     stopInertia();
     stopViewAnimation();
+    unlockTouchScroll();
     if (pinchFrame) {
       cancelAnimationFrame(pinchFrame);
       pinchFrame = 0;
@@ -530,6 +561,7 @@ export function openGlobeExplorer({
     if (nextYear === currentYear || !onYearChange) return;
     stopInertia();
     stopViewAnimation();
+    unlockTouchScroll();
     if (pinchFrame) {
       cancelAnimationFrame(pinchFrame);
       pinchFrame = 0;
@@ -594,6 +626,7 @@ export function openGlobeExplorer({
     closed = true;
     stopInertia();
     stopViewAnimation();
+    unlockTouchScroll();
     if (pinchFrame) {
       cancelAnimationFrame(pinchFrame);
       pinchFrame = 0;
@@ -612,6 +645,10 @@ export function openGlobeExplorer({
     canvas.removeEventListener('pointerleave', onPointerLeave);
     canvas.removeEventListener('wheel', onWheel);
     canvas.removeEventListener('keydown', onCanvasKeyDown);
+    canvas.removeEventListener('touchstart', onTouchStart);
+    canvas.removeEventListener('touchmove', onTouchMove);
+    canvas.removeEventListener('touchend', onTouchEnd);
+    canvas.removeEventListener('touchcancel', onTouchEnd);
     overlay.removeEventListener('change', onYearSelectChange);
     overlay.removeEventListener('click', onOverlayClick);
     overlay.removeEventListener('keydown', onKeyDown);
@@ -647,6 +684,10 @@ export function openGlobeExplorer({
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('keydown', onCanvasKeyDown);
+  canvas.addEventListener('touchstart', onTouchStart, { passive: false });
+  canvas.addEventListener('touchmove', onTouchMove, { passive: false });
+  canvas.addEventListener('touchend', onTouchEnd, { passive: true });
+  canvas.addEventListener('touchcancel', onTouchEnd, { passive: true });
   overlay.addEventListener('change', onYearSelectChange);
   overlay.addEventListener('click', onOverlayClick);
   overlay.addEventListener('keydown', onKeyDown);

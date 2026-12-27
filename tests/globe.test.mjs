@@ -77,6 +77,9 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(explorer, /data-globe-films/);
   assert.match(explorer, /tiltByPixels/);
   assert.match(explorer, /zoomAt/);
+  assert.match(explorer, /onTouchStart/);
+  assert.match(explorer, /is-globe-gesturing/);
+  assert.match(statsCss, /is-globe-gesturing/);
   assert.match(engine, /mesh\(/);
   assert.doesNotMatch(engine, /geoGraticule10/);
   assert.match(statsPage, /requestAnimationFrame/);

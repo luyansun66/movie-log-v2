@@ -100,6 +100,8 @@
 .stats-journey__note { margin: 8px 0 0; color: var(--muted); font-size: .7rem; line-height: 1.45; }
 
 .globe-overlay { position: fixed; z-index: 48; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--page-bg); color: var(--ink); -webkit-overflow-scrolling: touch; animation: stats-page-in 260ms var(--ease-out) both; }
+.globe-overlay.is-globe-gesturing { overflow-y: hidden; }
+.globe-overlay.is-globe-gesturing .globe-canvas { touch-action: none; }
 .globe-page { width: min(100%, 720px); min-height: 100%; margin: 0 auto; padding: 0 16px calc(var(--safe-bottom) + 28px); }
 .globe-topbar { position: sticky; z-index: 5; top: 0; display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; padding: calc(var(--safe-top) + 10px) 0 8px; background: var(--page-bg); }
 .globe-back, .globe-reset { display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgba(17,24,39,.055); color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }

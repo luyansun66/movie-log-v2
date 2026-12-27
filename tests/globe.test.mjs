@@ -32,8 +32,11 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(statsPage, /data-stats-globe-open/);
   assert.match(statsPage, /createGlobeRenderer\(/);
   assert.match(statsPage, /openGlobeExplorer\(/);
+  assert.match(statsPage, /attachPreviewRotation\(/);
+  assert.match(statsPage, /renderer\.rotateByPixels\(dx\)/);
   assert.doesNotMatch(statsPage, /WORLD_MAP_PATHS|WORLD_MAP_VIEWBOX/);
   assert.match(statsCss, /\.globe-overlay \{[^}]*position:\s*fixed/);
+  assert.match(statsCss, /\.stats-globe-preview \{[^}]*touch-action:\s*pan-y/);
   assert.match(statsCss, /\.globe-canvas \{[^}]*touch-action:\s*pan-y/);
   assert.match(statsCss, /\.globe-label\[hidden\]/);
   assert.match(explorer, /data-globe-canvas/);

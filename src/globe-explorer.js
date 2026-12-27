@@ -1,5 +1,5 @@
-import { escapeHTML } from './dom.js?v=20261226-105';
-import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261226-105';
+import { escapeHTML } from './dom.js?v=20261226-106';
+import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261226-106';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 
@@ -8,6 +8,7 @@ export function openGlobeExplorer({
   groups = [],
   summary = '',
   unmappedCount = 0,
+  rotation = null,
   onClose
 } = {}) {
   const overlay = document.createElement('section');
@@ -60,7 +61,7 @@ export function openGlobeExplorer({
   const groupByRegion = new Map(groups.map(group => [group.region, group]));
   const renderer = createGlobeRenderer(canvas, {
     groups,
-    rotation: globeInitialRotation(groups)
+    rotation: rotation || globeInitialRotation(groups)
   });
 
   const pointers = new Map();

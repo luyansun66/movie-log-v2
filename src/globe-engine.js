@@ -7,7 +7,7 @@ import {
   feature,
   WORLD_TOPOLOGY,
   NUMERIC_TO_ALPHA2
-} from './globe-deps.js?v=20261226-105';
+} from './globe-deps.js?v=20261226-106';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;

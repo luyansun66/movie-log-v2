@@ -1,9 +1,9 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-105';
-import { formatCalendarDate } from './release-date.js?v=20261226-105';
-import { localDateString } from './model.js?v=20261226-105';
-import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-105';
-import { openGlobeExplorer } from './globe-explorer.js?v=20261226-105';
-import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261226-105';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-106';
+import { formatCalendarDate } from './release-date.js?v=20261226-106';
+import { localDateString } from './model.js?v=20261226-106';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-106';
+import { openGlobeExplorer } from './globe-explorer.js?v=20261226-106';
+import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261226-106';
 import {
   availableYears,
   buildMonthGrid,
@@ -12,7 +12,7 @@ import {
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261226-105';
+} from './statistics.js?v=20261226-106';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
@@ -326,7 +326,7 @@ export function openStatsPagePanel({
     }).join('');
     const unmapped = journey.unmapped.filmCount
       ? '<p class="stats-journey__note">另有 ' + journey.unmapped.filmCount + ' 部电影的国家 / 地区未识别，暂未标在地图上。</p>' : '';
-    const previewLabel = '进入独立球体探索视图，' + scopeSummary;
+    const previewLabel = '球体预览，可左右拖动旋转；点击进入独立探索视图，' + scopeSummary;
     return '<section class="stats-card stats-journey" aria-labelledby="stats-journey-title">' +
       '<header class="stats-card__head stats-journey__head">' +
         '<div><h2 id="stats-journey-title">银幕旅程</h2><span class="stats-card__eyebrow">球体世界地图</span></div>' +
@@ -340,7 +340,7 @@ export function openStatsPagePanel({
       '<p class="stats-journey__summary">' + scopeSummary + '</p>' +
       '<button class="stats-globe-preview" type="button" data-stats-globe-open aria-label="' + escapeHTML(previewLabel) + '">' +
         '<canvas class="stats-globe-preview__canvas" data-stats-globe-preview aria-hidden="true"></canvas>' +
-        '<span class="stats-globe-preview__hint">探索球体</span>' +
+        '<span class="stats-globe-preview__hint">拖动旋转 · 点击探索</span>' +
       '</button>' +
       (rows ? '<div class="stats-journey__rows" role="list">' + rows + '</div>' : '') + unmapped +
     '</section>';
@@ -372,12 +372,73 @@ export function openStatsPagePanel({
           rotation: globeInitialRotation(currentJourney.groups),
           zoom: 1
         });
+        attachPreviewRotation(content.querySelector('[data-stats-globe-open]'), previewRenderer);
       } catch (error) {
         console.error('银幕旅程球体预览渲染失败', error);
         previewRenderer = null;
       }
     }
     if (focusSelector) content.querySelector(focusSelector)?.focus({ preventScroll: true });
+  };
+
+  const attachPreviewRotation = (button, renderer) => {
+    let pointerId = null;
+    let startX = 0;
+    let lastX = 0;
+    let moved = false;
+    let suppressClick = false;
+    let suppressTimer = 0;
+
+    const finish = () => {
+      if (pointerId === null) return;
+      const id = pointerId;
+      pointerId = null;
+      try { button.releasePointerCapture(id); } catch { /* already released */ }
+      button.style.cursor = '';
+      if (moved) {
+        suppressClick = true;
+        clearTimeout(suppressTimer);
+        suppressTimer = window.setTimeout(() => { suppressClick = false; }, 350);
+      }
+      moved = false;
+    };
+
+    const onPointerDown = event => {
+      if (pointerId !== null) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      pointerId = event.pointerId;
+      startX = event.clientX;
+      lastX = event.clientX;
+      moved = false;
+      try { button.setPointerCapture(pointerId); } catch { /* pointer capture can be unavailable */ }
+      button.style.cursor = 'grabbing';
+    };
+
+    const onPointerMove = event => {
+      if (pointerId === null || event.pointerId !== pointerId) return;
+      const dx = event.clientX - lastX;
+      lastX = event.clientX;
+      if (Math.abs(event.clientX - startX) > 4) moved = true;
+      if (Math.abs(dx) >= 0.1) renderer.rotateByPixels(dx);
+    };
+
+    const onPointerUp = event => {
+      if (event.pointerId === pointerId) finish();
+    };
+
+    const onClickCapture = event => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      clearTimeout(suppressTimer);
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    button.addEventListener('pointerdown', onPointerDown);
+    button.addEventListener('pointermove', onPointerMove);
+    button.addEventListener('pointerup', onPointerUp);
+    button.addEventListener('pointercancel', onPointerUp);
+    button.addEventListener('click', onClickCapture, true);
   };
 
   overlay.addEventListener('click', event => {
@@ -414,6 +475,7 @@ export function openStatsPagePanel({
           groups: currentJourney.groups,
           summary: currentJourney.scopeSummary,
           unmappedCount: currentJourney.unmapped.filmCount,
+          rotation: previewRenderer?.getRotation() || null,
           onClose: () => {
             globeExplorer = null;
             setInert(false);

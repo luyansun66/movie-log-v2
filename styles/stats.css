@@ -113,7 +113,7 @@
 .globe-scope { flex: none; }
 .globe-scope .stats-select__control { min-height: 34px; font-size: .8rem; }
 .globe-summary { margin: 0; color: var(--muted); font-size: .82rem; text-align: center; }
-.globe-stage { position: relative; width: 100%; max-width: 600px; aspect-ratio: 1; margin: 0 auto; touch-action: pan-y; }
+.globe-stage { position: relative; width: 100%; max-width: 600px; aspect-ratio: 1; margin: 10px auto 20px; touch-action: pan-y; }
 .globe-canvas { display: block; width: 100%; height: 100%; border-radius: 50%; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .globe-label { position: absolute; z-index: 2; display: grid; gap: 2px; max-width: min(240px, calc(100% - 16px)); padding: 8px 11px; border: 1px solid rgba(15,23,42,.08); border-radius: 14px; background: rgba(255,255,255,.95); color: var(--ink); box-shadow: 0 8px 22px rgba(15,23,42,.14), 0 1px 3px rgba(15,23,42,.08); font-size: .72rem; line-height: 1.35; pointer-events: none; }
 .globe-label[hidden] { display: none; }

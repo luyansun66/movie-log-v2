@@ -1,5 +1,5 @@
-import { navIcon } from './dom.js?v=20261226-98';
-import { createLiquidGlassLens } from './liquid-glass-lens.js?v=20261226-98';
+import { navIcon } from './dom.js?v=20261226-99';
+import { createLiquidGlassLens } from './liquid-glass-lens.js?v=20261226-99';
 
 export const NAV_ITEMS = [
   { route: 'home', label: '片库', icon: 'library' },

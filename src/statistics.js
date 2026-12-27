@@ -1,4 +1,4 @@
-import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-98';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-99';
 
 export const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -27,6 +27,13 @@ export function getPeriodViewings(films, viewings, { year, month = null } = {}) 
   const filmById = new Map((films || []).map(film => [film.id, film]));
   const prefix = String(year) + '-' + (month ? pad(month) + '-' : '');
   return (viewings || []).filter(viewing => String(viewing.watchedOn || '').startsWith(prefix))
+    .map(viewing => ({ viewing, film: filmById.get(viewing.filmId) }))
+    .filter(entry => entry.film);
+}
+
+export function getAllViewingEntries(films, viewings) {
+  const filmById = new Map((films || []).map(film => [film.id, film]));
+  return (viewings || [])
     .map(viewing => ({ viewing, film: filmById.get(viewing.filmId) }))
     .filter(entry => entry.film);
 }
@@ -91,6 +98,16 @@ export function summarizeAge(entries) {
 
 export function summarizePeriod(films, viewings, { year, month = null } = {}) {
   const entries = getPeriodViewings(films, viewings, { year, month });
+  return {
+    entries,
+    viewingCount: entries.length,
+    dayCount: new Set(entries.map(entry => entry.viewing.watchedOn)).size,
+    age: summarizeAge(entries)
+  };
+}
+
+export function summarizeAll(films, viewings) {
+  const entries = getAllViewingEntries(films, viewings);
   return {
     entries,
     viewingCount: entries.length,

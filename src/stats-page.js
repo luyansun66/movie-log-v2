@@ -1,16 +1,17 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-98';
-import { formatCalendarDate } from './release-date.js?v=20261226-98';
-import { localDateString } from './model.js?v=20261226-98';
-import { COUNTRY_ALIASES, COUNTRY_LABELS, WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX } from './world-map-data.js?v=20261226-98';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-99';
+import { formatCalendarDate } from './release-date.js?v=20261226-99';
+import { localDateString } from './model.js?v=20261226-99';
+import { COUNTRY_ALIASES, COUNTRY_LABELS, WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX } from './world-map-data.js?v=20261226-99';
 import {
   availableYears,
   buildMonthGrid,
   getPeriodViewings,
   shiftMonth,
+  summarizeAll,
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261226-98';
+} from './statistics.js?v=20261226-99';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
@@ -65,7 +66,7 @@ export function openStatsPagePanel({
   const today = localDateString(new Date());
   const currentYear = Number(today.slice(0, 4));
   const currentMonth = Number(today.slice(5, 7));
-  const state = { view: 'month', year: currentYear, month: currentMonth, mapScope: 'period' };
+  const state = { view: 'month', year: currentYear, month: currentMonth, journeyYear: 'all' };
   let currentFilms = films;
   let currentViewings = viewings;
   let currentFilmsById = new Map(films.map(film => [film.id, film]));
@@ -216,9 +217,8 @@ export function openStatsPagePanel({
   };
 
   const renderOverview = summary => {
-    const title = state.view === 'year' ? state.year + '年观影数据' : state.month + '月观影数据';
     return '<section class="stats-card stats-overview" aria-labelledby="stats-overview-title">' +
-      '<header class="stats-card__head"><h2 id="stats-overview-title">' + title + '</h2></header>' +
+      '<header class="stats-card__head"><h2 id="stats-overview-title">全部观影</h2></header>' +
       '<div class="stats-overview__metrics">' +
         '<div class="stats-overview__metric"><strong>' + summary.viewingCount + '<small>场</small></strong><span>观影场次</span></div>' +
         '<div class="stats-overview__metric"><strong>' + summary.dayCount + '<small>天</small></strong><span>观影天数</span></div>' +
@@ -275,9 +275,14 @@ export function openStatsPagePanel({
     return '<div class="stats-year">' + months + '</div>';
   };
 
-  const renderCalendar = (summary, byDate) => {
+  const renderCalendar = (summary, byDate, years) => {
+    const periodLabel = state.view === 'year' ? state.year + '年' : state.month + '月';
     return '<section class="stats-card stats-calendar" aria-labelledby="stats-calendar-title">' +
-      '<header class="stats-card__head"><h2 id="stats-calendar-title">观影日历</h2></header>' +
+      '<header class="stats-card__head stats-calendar__head">' +
+        '<h2 id="stats-calendar-title">观影日历</h2>' +
+        '<span class="stats-calendar__summary">' + periodLabel + ' · ' + summary.viewingCount + ' 场 · ' + summary.dayCount + ' 天</span>' +
+      '</header>' +
+      renderControls(years) +
       (state.view === 'year' ? renderYearCalendar(state.year, byDate) : renderMonthCalendar(state.year, state.month, byDate)) +
     '</section>';
   };
@@ -285,7 +290,7 @@ export function openStatsPagePanel({
   const renderAge = age => {
     if (!age.eligibleCount) {
       return '<section class="stats-card stats-age" aria-labelledby="stats-age-title">' +
-        '<header class="stats-card__head"><h2 id="stats-age-title">片龄</h2><span class="stats-card__eyebrow">时光机</span></header>' +
+        '<header class="stats-card__head"><h2 id="stats-age-title">片龄</h2><span class="stats-card__eyebrow">全部观影 · 时光机</span></header>' +
         '<p class="stats-card__empty">还没有可以计算片龄的观影记录。</p>' +
       '</section>';
     }
@@ -299,7 +304,7 @@ export function openStatsPagePanel({
     }).join('');
     const oldest = age.oldest;
     return '<section class="stats-card stats-age" aria-labelledby="stats-age-title">' +
-      '<header class="stats-card__head"><h2 id="stats-age-title">片龄</h2><span class="stats-card__eyebrow">时光机</span></header>' +
+      '<header class="stats-card__head"><h2 id="stats-age-title">片龄</h2><span class="stats-card__eyebrow">全部观影 · 时光机</span></header>' +
       '<div class="stats-age__hero">' +
         '<div class="stats-age__average">' +
           '<span class="stats-age__number">' + formatAge(age.average) + '</span><span class="stats-age__unit">年</span>' +
@@ -317,8 +322,11 @@ export function openStatsPagePanel({
     '</section>';
   };
 
-  const renderJourney = periodEntries => {
-    const scopeViewings = state.mapScope === 'all' ? currentViewings : periodEntries.map(entry => entry.viewing);
+  const renderJourney = years => {
+    const journeyYear = state.journeyYear === 'all' ? null : Number(state.journeyYear);
+    const scopeViewings = journeyYear === null
+      ? currentViewings
+      : currentViewings.filter(viewing => String(viewing.watchedOn || '').startsWith(journeyYear + '-'));
     const journey = summarizeCountries(currentFilms, scopeViewings, { aliases: COUNTRY_ALIASES, labels: COUNTRY_LABELS });
     currentJourney = journey;
     const groups = new Map(journey.groups.map(group => [group.region, group]));
@@ -328,7 +336,7 @@ export function openStatsPagePanel({
       return '<path class="stats-map__country' + (level ? ' is-visited stats-map__country--' + level : '') + '" d="' + feature.d + '"' +
         (feature.region ? ' data-stats-map-region="' + feature.region + '"' : '') + '></path>';
     }).join('');
-    const scopeLabel = state.mapScope === 'all' ? '至今' : '本期';
+    const scopeLabel = journeyYear === null ? '至今' : journeyYear + '年';
     const scopeSummary = journey.regionCount
       ? scopeLabel + '抵达 ' + journey.regionCount + ' 个国家 / 地区'
       : scopeLabel + '还没有可标记的国家 / 地区';
@@ -348,10 +356,12 @@ export function openStatsPagePanel({
     return '<section class="stats-card stats-journey" aria-labelledby="stats-journey-title">' +
       '<header class="stats-card__head stats-journey__head">' +
         '<div><h2 id="stats-journey-title">银幕旅程</h2><span class="stats-card__eyebrow">世界地图</span></div>' +
-        '<div class="stats-segmented" role="group" aria-label="银幕旅程范围">' +
-          '<button type="button" data-stats-map-scope="period" aria-pressed="' + String(state.mapScope === 'period') + '">本期</button>' +
-          '<button type="button" data-stats-map-scope="all" aria-pressed="' + String(state.mapScope === 'all') + '">累计</button>' +
-        '</div>' +
+        '<label class="stats-select stats-journey__scope"><span class="stats-select__label">银幕旅程年份</span>' +
+          '<select class="stats-select__control" data-stats-journey-year aria-label="银幕旅程年份">' +
+            '<option value="all"' + (journeyYear === null ? ' selected' : '') + '>全部</option>' +
+            years.map(year => '<option value="' + year + '"' + (journeyYear === year ? ' selected' : '') + '>' + year + '年</option>').join('') +
+          '</select>' +
+        '</label>' +
       '</header>' +
       '<p class="stats-journey__summary">' + scopeSummary + '</p>' +
       '<div class="stats-map-wrap">' +
@@ -365,18 +375,19 @@ export function openStatsPagePanel({
   const render = ({ focusSelector } = {}) => {
     clampState();
     const { years } = getBounds();
+    if (state.journeyYear !== 'all' && !years.includes(Number(state.journeyYear))) state.journeyYear = 'all';
     currentFilmsById = new Map(currentFilms.map(film => [film.id, film]));
-    const period = summarizePeriod(currentFilms, currentViewings, {
+    const calendar = summarizePeriod(currentFilms, currentViewings, {
       year: state.year,
       month: state.view === 'month' ? state.month : null
     });
-    const byDate = groupByDate(period.entries);
+    const all = summarizeAll(currentFilms, currentViewings);
+    const byDate = groupByDate(calendar.entries);
     content.innerHTML =
-      renderControls(years) +
-      renderOverview(period) +
-      renderCalendar(period, byDate) +
-      renderAge(period.age) +
-      renderJourney(period.entries);
+      renderOverview(all) +
+      renderCalendar(calendar, byDate, years) +
+      renderAge(all.age) +
+      renderJourney(years);
     if (focusSelector) content.querySelector(focusSelector)?.focus({ preventScroll: true });
   };
 
@@ -425,12 +436,6 @@ export function openStatsPagePanel({
     }
     const mapButton = event.target.closest('[data-stats-map-region]');
     if (mapButton) { updateMapSelection(mapButton.dataset.statsMapRegion); return; }
-    const scopeButton = event.target.closest('[data-stats-map-scope]');
-    if (scopeButton) {
-      state.mapScope = scopeButton.dataset.statsMapScope;
-      render({ focusSelector: '[data-stats-map-scope="' + state.mapScope + '"]' });
-      return;
-    }
     const filmButton = event.target.closest('[data-stats-film-id]');
     if (filmButton) {
       openFilm(currentFilmsById.get(filmButton.dataset.statsFilmId), filmButton);
@@ -443,6 +448,9 @@ export function openStatsPagePanel({
     } else if (event.target.matches('[data-stats-month-select]')) {
       state.month = Number(event.target.value);
       render({ focusSelector: '[data-stats-month-select]' });
+    } else if (event.target.matches('[data-stats-journey-year]')) {
+      state.journeyYear = event.target.value;
+      render({ focusSelector: '[data-stats-journey-year]' });
     }
   });
   overlay.addEventListener('pointerover', event => {

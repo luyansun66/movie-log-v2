@@ -1,5 +1,5 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261226-98';
-import { reorderIds } from './gestures.js?v=20261226-98';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261226-99';
+import { reorderIds } from './gestures.js?v=20261226-99';
 
 export function renderPosterWall(container, films, { onOpen, onOrder }) {
   let order = films.map(film => film.id);

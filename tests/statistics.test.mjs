@@ -6,6 +6,7 @@ import {
   buildMonthGrid,
   getPeriodViewings,
   shiftMonth,
+  summarizeAll,
   summarizeAge,
   summarizeCountries,
   summarizePeriod
@@ -77,6 +78,14 @@ test('film age averages viewing records, excludes missing years, and keeps the o
   assert.equal(summarizeAge([]).average, null);
 });
 
+test('all-time summary counts every viewing independently of the calendar period', () => {
+  const all = summarizeAll(films, viewings);
+  assert.equal(all.entries.length, 11);
+  assert.equal(all.viewingCount, 11);
+  assert.equal(all.dayCount, 9);
+  assert.equal(all.age.eligibleCount, 10);
+});
+
 test('screen journey groups China regions into one map region while keeping three subregion counts', () => {
   const journey = summarizeCountries(films, viewings);
   const china = journey.groups.find(group => group.region === 'CN');
@@ -123,8 +132,12 @@ test('statistics page is wired to an icon-only history entry and cached with the
   assert.match(sw, /\.\/src\/statistics\.js\?v=/);
   assert.match(sw, /\.\/src\/world-map-data\.js\?v=/);
   assert.match(sw, /\.\/assets\/clapperboard-reel-logo-gray\.svg\?v=/);
-  assert.match(statsPage, /data-stats-map-scope="period"/);
-  assert.match(statsPage, /data-stats-map-scope="all"/);
+  assert.match(statsPage, /data-stats-journey-year/);
+  assert.match(statsPage, /renderOverview\(all\)/);
+  assert.match(statsPage, /renderJourney\(years\)/);
+  assert.match(statsPage, /全部观影/);
+  assert.doesNotMatch(statsPage, /data-stats-map-scope=/);
+  assert.doesNotMatch(statsPage, /mapScope/);
   assert.match(statsPage, /data-stats-view="year"/);
   assert.match(statsPage, /data-stats-month="/);
   assert.match(statsPage, /decade\.decade \+ 's/);

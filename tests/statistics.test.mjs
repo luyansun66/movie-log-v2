@@ -140,6 +140,8 @@ test('statistics page is wired to an icon-only history entry and cached with the
   assert.match(statsPage, /全部观影/);
   assert.doesNotMatch(statsPage, /data-stats-map-scope=/);
   assert.doesNotMatch(statsPage, /mapScope/);
+  assert.doesNotMatch(statsPage, /data-stats-prev|data-stats-next/);
+  assert.doesNotMatch(statsCss, /\.stats-period__arrow|\.stats-calendar__nav/);
   assert.match(statsPage, /data-stats-view="year"/);
   assert.match(statsPage, /data-stats-month="/);
   assert.match(statsPage, /decade\.decade \+ 's/);

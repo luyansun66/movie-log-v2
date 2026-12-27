@@ -1,23 +1,20 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-101';
-import { formatCalendarDate } from './release-date.js?v=20261226-101';
-import { localDateString } from './model.js?v=20261226-101';
-import { COUNTRY_ALIASES, COUNTRY_LABELS, WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX } from './world-map-data.js?v=20261226-101';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-102';
+import { formatCalendarDate } from './release-date.js?v=20261226-102';
+import { localDateString } from './model.js?v=20261226-102';
+import { COUNTRY_ALIASES, COUNTRY_LABELS, WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX } from './world-map-data.js?v=20261226-102';
 import {
   availableYears,
   buildMonthGrid,
   getPeriodViewings,
-  shiftMonth,
   summarizeAll,
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261226-101';
+} from './statistics.js?v=20261226-102';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
-const CHEVRON_LEFT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>';
-const CHEVRON_RIGHT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg>';
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
 
 function formatAge(value) {
@@ -199,13 +196,7 @@ export function openStatsPagePanel({
     const monthView = state.view === 'month';
     const maxMonth = state.year === currentYear ? currentMonth : 12;
     const monthOptions = Array.from({ length: maxMonth }, (_, index) => index + 1);
-    const periodIndex = state.year * 12 + state.month - 1;
-    const minIndex = years[years.length - 1] * 12;
-    const maxIndex = currentYear * 12 + currentMonth - 1;
-    const canPrev = monthView ? periodIndex > minIndex : state.year > years[years.length - 1];
-    const canNext = monthView ? periodIndex < maxIndex : state.year < currentYear;
     return '<div class="stats-period" role="group" aria-label="选择日历时间">' +
-        '<button class="stats-period__arrow" type="button" data-stats-prev aria-label="' + (monthView ? '上一月' : '上一年') + '"' + (canPrev ? '' : ' disabled') + '>' + CHEVRON_LEFT + '</button>' +
         '<label class="stats-select"><span class="stats-select__label">年份</span>' +
           '<select class="stats-select__control" data-stats-year-select aria-label="年份">' +
             years.map(year => '<option value="' + year + '"' + (year === state.year ? ' selected' : '') + '>' + year + '年</option>').join('') +
@@ -214,7 +205,6 @@ export function openStatsPagePanel({
           '<select class="stats-select__control" data-stats-month-select aria-label="月份">' +
             monthOptions.map(month => '<option value="' + month + '"' + (month === state.month ? ' selected' : '') + '>' + month + '月</option>').join('') +
           '</select></label>' : '') +
-        '<button class="stats-period__arrow" type="button" data-stats-next aria-label="' + (monthView ? '下一月' : '下一年') + '"' + (canNext ? '' : ' disabled') + '>' + CHEVRON_RIGHT + '</button>' +
     '</div>';
   };
 
@@ -284,8 +274,8 @@ export function openStatsPagePanel({
       '<header class="stats-card__head stats-calendar__head">' +
         '<h2 id="stats-calendar-title">观影日历</h2>' +
         renderViewToggle() +
+        renderPeriodControls(years) +
       '</header>' +
-      '<div class="stats-calendar__nav">' + renderPeriodControls(years) + '</div>' +
       (state.view === 'year' ? renderYearCalendar(state.year, byDate) : renderMonthCalendar(state.year, state.month, byDate)) +
       '<p class="stats-calendar__summary">' + periodSummary + '</p>' +
     '</section>';
@@ -395,23 +385,6 @@ export function openStatsPagePanel({
     if (focusSelector) content.querySelector(focusSelector)?.focus({ preventScroll: true });
   };
 
-  const shiftPeriod = delta => {
-    if (state.view === 'month') {
-      const { minYear } = getBounds();
-      const next = shiftMonth(state.year, state.month, delta);
-      const index = next.year * 12 + next.month - 1;
-      if (next.year < minYear || index > currentYear * 12 + currentMonth - 1) return;
-      state.year = next.year;
-      state.month = next.month;
-    } else {
-      const { minYear } = getBounds();
-      const next = state.year + delta;
-      if (next < minYear || next > currentYear) return;
-      state.year = next;
-    }
-    render({ focusSelector: delta < 0 ? '[data-stats-prev]' : '[data-stats-next]' });
-  };
-
   overlay.addEventListener('click', event => {
     if (event.target.closest('[data-stats-close]')) { close(); return; }
     const viewButton = event.target.closest('[data-stats-view]');
@@ -420,8 +393,6 @@ export function openStatsPagePanel({
       render({ focusSelector: '[data-stats-view="' + state.view + '"]' });
       return;
     }
-    if (event.target.closest('[data-stats-prev]')) { shiftPeriod(-1); return; }
-    if (event.target.closest('[data-stats-next]')) { shiftPeriod(1); return; }
     const monthButton = event.target.closest('[data-stats-month]');
     if (monthButton) {
       state.view = 'month';

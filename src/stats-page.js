@@ -1,7 +1,9 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-104';
-import { formatCalendarDate } from './release-date.js?v=20261226-104';
-import { localDateString } from './model.js?v=20261226-104';
-import { COUNTRY_ALIASES, COUNTRY_LABELS, WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX } from './world-map-data.js?v=20261226-104';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-105';
+import { formatCalendarDate } from './release-date.js?v=20261226-105';
+import { localDateString } from './model.js?v=20261226-105';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-105';
+import { openGlobeExplorer } from './globe-explorer.js?v=20261226-105';
+import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261226-105';
 import {
   availableYears,
   buildMonthGrid,
@@ -10,7 +12,7 @@ import {
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261226-104';
+} from './statistics.js?v=20261226-105';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
@@ -44,12 +46,6 @@ function groupByDate(entries) {
   return byDate;
 }
 
-function mapLevel(filmCount) {
-  if (filmCount >= 4) return 3;
-  if (filmCount >= 2) return 2;
-  return 1;
-}
-
 export function openStatsPagePanel({
   root, trigger, films = [], viewings = [], onOpenFilm, onClose
 } = {}) {
@@ -68,6 +64,8 @@ export function openStatsPagePanel({
   let currentViewings = viewings;
   let currentFilmsById = new Map(films.map(film => [film.id, film]));
   let currentJourney = null;
+  let previewRenderer = null;
+  let globeExplorer = null;
   let closed = false;
 
   const overlay = document.createElement('section');
@@ -91,6 +89,9 @@ export function openStatsPagePanel({
 
   const close = ({ restoreFocus = true } = {}) => {
     if (closed) return;
+    if (globeExplorer) globeExplorer.close();
+    previewRenderer?.destroy();
+    previewRenderer = null;
     closed = true;
     overlay.remove();
     if (app) app.inert = previousInert[0];
@@ -167,21 +168,6 @@ export function openStatsPagePanel({
     });
     dialog.addEventListener('close', () => dialog.remove());
     dialog.showModal();
-  };
-
-  const updateMapSelection = region => {
-    const group = currentJourney?.groups.find(item => item.region === region);
-    const info = overlay.querySelector('[data-stats-map-info]');
-    if (!group || !info) return;
-    let text = group.label + ' · ' + group.filmCount + ' 部电影 · ' + group.viewingCount + ' 场';
-    if (group.subregions.length) {
-      text += '（' + group.subregions.map(subregion => subregion.label + ' ' + subregion.filmCount + ' 部').join(' · ') + '）';
-    }
-    info.textContent = text;
-    overlay.querySelectorAll('.stats-map__country.is-selected, .stats-journey__row.is-selected')
-      .forEach(element => element.classList.remove('is-selected'));
-    overlay.querySelectorAll('[data-stats-map-region="' + CSS.escape(region) + '"]')
-      .forEach(element => element.classList.add('is-selected'));
   };
 
   const renderViewToggle = () => {
@@ -322,34 +308,28 @@ export function openStatsPagePanel({
       ? currentViewings
       : currentViewings.filter(viewing => String(viewing.watchedOn || '').startsWith(journeyYear + '-'));
     const journey = summarizeCountries(currentFilms, scopeViewings, { aliases: COUNTRY_ALIASES, labels: COUNTRY_LABELS });
-    currentJourney = journey;
-    const groups = new Map(journey.groups.map(group => [group.region, group]));
-    const paths = WORLD_MAP_PATHS.map(feature => {
-      const group = groups.get(feature.region);
-      const level = group ? mapLevel(group.filmCount) : 0;
-      return '<path class="stats-map__country' + (level ? ' is-visited stats-map__country--' + level : '') + '" d="' + feature.d + '"' +
-        (feature.region ? ' data-stats-map-region="' + feature.region + '"' : '') + '></path>';
-    }).join('');
     const scopeLabel = journeyYear === null ? '至今' : journeyYear + '年';
     const scopeSummary = journey.regionCount
       ? scopeLabel + '抵达 ' + journey.regionCount + ' 个国家 / 地区'
       : scopeLabel + '还没有可标记的国家 / 地区';
+    currentJourney = Object.assign({}, journey, { scopeLabel, scopeSummary });
     const rows = journey.groups.map(group => {
       const subregions = group.subregions.length
         ? '<span class="stats-journey__subregions">' + group.subregions.map(subregion =>
             escapeHTML(subregion.label) + ' ' + subregion.filmCount + ' 部').join(' · ') + '</span>'
         : '';
-      return '<button class="stats-journey__row" type="button" data-stats-map-region="' + group.region + '">' +
+      return '<div class="stats-journey__row" role="listitem">' +
         '<span class="stats-journey__name">' + escapeHTML(group.label) + '</span>' +
         '<span class="stats-journey__count">' + group.filmCount + ' 部 · ' + group.viewingCount + ' 场</span>' +
         subregions +
-      '</button>';
+      '</div>';
     }).join('');
     const unmapped = journey.unmapped.filmCount
       ? '<p class="stats-journey__note">另有 ' + journey.unmapped.filmCount + ' 部电影的国家 / 地区未识别，暂未标在地图上。</p>' : '';
+    const previewLabel = '进入独立球体探索视图，' + scopeSummary;
     return '<section class="stats-card stats-journey" aria-labelledby="stats-journey-title">' +
       '<header class="stats-card__head stats-journey__head">' +
-        '<div><h2 id="stats-journey-title">银幕旅程</h2><span class="stats-card__eyebrow">世界地图</span></div>' +
+        '<div><h2 id="stats-journey-title">银幕旅程</h2><span class="stats-card__eyebrow">球体世界地图</span></div>' +
         '<label class="stats-select stats-journey__scope"><span class="stats-select__label">银幕旅程年份</span>' +
           '<select class="stats-select__control" data-stats-journey-year aria-label="银幕旅程年份">' +
             '<option value="all"' + (journeyYear === null ? ' selected' : '') + '>全部</option>' +
@@ -358,11 +338,11 @@ export function openStatsPagePanel({
         '</label>' +
       '</header>' +
       '<p class="stats-journey__summary">' + scopeSummary + '</p>' +
-      '<div class="stats-map-wrap">' +
-        '<svg class="stats-map" viewBox="' + WORLD_MAP_VIEWBOX + '" role="img" aria-label="世界地图，标记看过的电影的国家和地区">' + paths + '</svg>' +
-      '</div>' +
-      '<p class="stats-journey__info" data-stats-map-info role="status" aria-live="polite">点击地图上的国家查看对应的电影与场次。</p>' +
-      (rows ? '<div class="stats-journey__rows">' + rows + '</div>' : '') + unmapped +
+      '<button class="stats-globe-preview" type="button" data-stats-globe-open aria-label="' + escapeHTML(previewLabel) + '">' +
+        '<canvas class="stats-globe-preview__canvas" data-stats-globe-preview aria-hidden="true"></canvas>' +
+        '<span class="stats-globe-preview__hint">探索球体</span>' +
+      '</button>' +
+      (rows ? '<div class="stats-journey__rows" role="list">' + rows + '</div>' : '') + unmapped +
     '</section>';
   };
 
@@ -377,11 +357,26 @@ export function openStatsPagePanel({
     });
     const all = summarizeAll(currentFilms, currentViewings);
     const byDate = groupByDate(calendar.entries);
+    previewRenderer?.destroy();
+    previewRenderer = null;
     content.innerHTML =
       renderOverview(all) +
       renderCalendar(calendar, byDate, years) +
       renderAge(all.age) +
       renderJourney(years);
+    const previewCanvas = content.querySelector('[data-stats-globe-preview]');
+    if (previewCanvas && currentJourney) {
+      try {
+        previewRenderer = createGlobeRenderer(previewCanvas, {
+          groups: currentJourney.groups,
+          rotation: globeInitialRotation(currentJourney.groups),
+          zoom: 1
+        });
+      } catch (error) {
+        console.error('银幕旅程球体预览渲染失败', error);
+        previewRenderer = null;
+      }
+    }
     if (focusSelector) content.querySelector(focusSelector)?.focus({ preventScroll: true });
   };
 
@@ -409,8 +404,30 @@ export function openStatsPagePanel({
       else openDayDialog(date);
       return;
     }
-    const mapButton = event.target.closest('[data-stats-map-region]');
-    if (mapButton) { updateMapSelection(mapButton.dataset.statsMapRegion); return; }
+    const globeButton = event.target.closest('[data-stats-globe-open]');
+    if (globeButton) {
+      if (globeExplorer || !currentJourney) return;
+      setInert(true);
+      try {
+        globeExplorer = openGlobeExplorer({
+          root,
+          groups: currentJourney.groups,
+          summary: currentJourney.scopeSummary,
+          unmappedCount: currentJourney.unmapped.filmCount,
+          onClose: () => {
+            globeExplorer = null;
+            setInert(false);
+            if (globeButton.isConnected) globeButton.focus({ preventScroll: true });
+            else closeButton.focus({ preventScroll: true });
+          }
+        });
+      } catch (error) {
+        console.error('银幕旅程球体探索视图打开失败', error);
+        globeExplorer = null;
+        setInert(false);
+      }
+      return;
+    }
     const filmButton = event.target.closest('[data-stats-film-id]');
     if (filmButton) {
       openFilm(currentFilmsById.get(filmButton.dataset.statsFilmId), filmButton);
@@ -427,10 +444,6 @@ export function openStatsPagePanel({
       state.journeyYear = event.target.value;
       render({ focusSelector: '[data-stats-journey-year]' });
     }
-  });
-  overlay.addEventListener('pointerover', event => {
-    const path = event.target.closest?.('.stats-map__country.is-visited');
-    if (path?.dataset.statsMapRegion) updateMapSelection(path.dataset.statsMapRegion);
   });
   closeButton.addEventListener('click', () => close());
   overlay.addEventListener('keydown', event => {

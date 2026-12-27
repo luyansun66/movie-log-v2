@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { globeInitialRotation, clampGlobeZoom, globeLevel, GLOBE_MIN_ZOOM, GLOBE_MAX_ZOOM } from '../src/globe-engine.js';
+
+test('globe rotation starts with a stable Asia view and centers a single visited region', () => {
+  assert.deepEqual(globeInitialRotation([]), [-105, -20]);
+  const [lambda, phi] = globeInitialRotation([{ region: 'CN', viewingCount: 1 }]);
+  assert.ok(Math.abs(lambda + 103.4525) < 0.01);
+  assert.ok(Math.abs(phi + 36.6834) < 0.01);
+});
+
+test('globe zoom stays within its supported range', () => {
+  assert.equal(clampGlobeZoom(0), GLOBE_MIN_ZOOM);
+  assert.equal(clampGlobeZoom(10), GLOBE_MAX_ZOOM);
+  assert.equal(clampGlobeZoom(2.5), 2.5);
+  assert.equal(clampGlobeZoom(Number.NaN), GLOBE_MIN_ZOOM);
+});
+
+test('globe film highlights keep the existing film-count thresholds', () => {
+  assert.equal(globeLevel(1), 1);
+  assert.equal(globeLevel(2), 2);
+  assert.equal(globeLevel(3), 2);
+  assert.equal(globeLevel(4), 3);
+});
+
+test('the screen journey uses the bundled globe instead of the flat world map', async () => {
+  const statsPage = await readFile(new URL('../src/stats-page.js', import.meta.url), 'utf8');
+  const statsCss = await readFile(new URL('../styles/stats.css', import.meta.url), 'utf8');
+  const explorer = await readFile(new URL('../src/globe-explorer.js', import.meta.url), 'utf8');
+  const sw = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.match(statsPage, /data-stats-globe-open/);
+  assert.match(statsPage, /createGlobeRenderer\(/);
+  assert.match(statsPage, /openGlobeExplorer\(/);
+  assert.doesNotMatch(statsPage, /WORLD_MAP_PATHS|WORLD_MAP_VIEWBOX/);
+  assert.match(statsCss, /\.globe-overlay \{[^}]*position:\s*fixed/);
+  assert.match(statsCss, /\.globe-canvas \{[^}]*touch-action:\s*pan-y/);
+  assert.match(statsCss, /\.globe-label\[hidden\]/);
+  assert.match(explorer, /data-globe-canvas/);
+  assert.match(explorer, /addEventListener\('wheel'/);
+  assert.match(sw, /\.\/src\/globe-deps\.js\?v=/);
+  assert.match(sw, /\.\/src\/globe-engine\.js\?v=/);
+  assert.match(sw, /\.\/src\/globe-explorer\.js\?v=/);
+});

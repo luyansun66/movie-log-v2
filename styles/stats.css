@@ -66,7 +66,6 @@
 .stats-age__number { font-size: 2.5rem; font-weight: 700; letter-spacing: -.06em; line-height: 1; }
 .stats-age__unit { color: var(--muted); font-size: .9rem; }
 .stats-age__label { grid-column: 1 / -1; margin: 7px 0 0; color: var(--muted); font-size: .78rem; }
-.stats-age__sub { grid-column: 1 / -1; margin: 2px 0 0; color: var(--muted); font-size: .74rem; }
 .stats-age__oldest { display: flex; max-width: 47%; min-width: 0; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
 .stats-age__oldest-poster { flex: none; width: 40px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 5px; background: #e8ebf0; box-shadow: 0 2px 7px rgba(15,23,42,.14); }
 .stats-age__poster-image { display: block; width: 100%; height: 100%; object-fit: cover; }

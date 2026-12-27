@@ -130,4 +130,6 @@ test('statistics page is wired to an icon-only history entry and cached with the
   assert.match(statsPage, /decade\.decade \+ 's/);
   assert.match(statsPage, /stats-age__chart-head/);
   assert.match(statsPage, /片龄 = 观看年份 − 上映年份/);
+  assert.doesNotMatch(statsPage, /平均上映于/);
+  assert.doesNotMatch(statsCss, /\.stats-age__sub/);
 });

@@ -1,7 +1,7 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-97';
-import { formatCalendarDate } from './release-date.js?v=20261226-97';
-import { localDateString } from './model.js?v=20261226-97';
-import { COUNTRY_ALIASES, COUNTRY_LABELS, WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX } from './world-map-data.js?v=20261226-97';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-98';
+import { formatCalendarDate } from './release-date.js?v=20261226-98';
+import { localDateString } from './model.js?v=20261226-98';
+import { COUNTRY_ALIASES, COUNTRY_LABELS, WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX } from './world-map-data.js?v=20261226-98';
 import {
   availableYears,
   buildMonthGrid,
@@ -10,7 +10,7 @@ import {
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261226-97';
+} from './statistics.js?v=20261226-98';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
@@ -304,7 +304,6 @@ export function openStatsPagePanel({
         '<div class="stats-age__average">' +
           '<span class="stats-age__number">' + formatAge(age.average) + '</span><span class="stats-age__unit">年</span>' +
           '<p class="stats-age__label">平均片龄</p>' +
-          '<p class="stats-age__sub">平均上映于 ' + Math.round(age.averageReleaseYear) + ' 年</p>' +
         '</div>' +
         '<button class="stats-age__oldest" type="button" data-stats-film-id="' + escapeHTML(oldest.film.id) + '" aria-label="最老的一部：' + escapeHTML(oldest.film.title) + '，' + oldest.releaseYear + ' 年">' +
           '<span class="stats-age__oldest-poster">' + filmPoster(oldest.film, 'stats-age__poster-image') + '</span>' +

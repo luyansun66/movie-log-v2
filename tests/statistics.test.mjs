@@ -92,6 +92,7 @@ test('screen journey groups China regions into one map region while keeping thre
   const usa = journey.groups.find(group => group.region === 'US');
   assert.equal(china.label, '中国');
   assert.equal(china.filmCount, 4);
+  assert.deepEqual([...china.filmIds].sort(), ['co', 'earth', 'mood', 'yi']);
   assert.equal(china.viewingCount, 5);
   assert.deepEqual(china.subregions.map(subregion => [subregion.label, subregion.filmCount, subregion.viewingCount]), [
     ['中国大陆', 2, 3], ['中国香港', 2, 2], ['中国台湾', 1, 1]

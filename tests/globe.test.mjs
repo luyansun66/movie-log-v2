@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { globeInitialRotation, clampGlobeZoom, globeLevel, GLOBE_MIN_ZOOM, GLOBE_MAX_ZOOM } from '../src/globe-engine.js';
+import { FALLBACK_COUNTRY_CENTROIDS } from '../src/globe-fallback-centroids.js';
+import {
+  globeInitialRotation,
+  globeRegionRotation,
+  clampGlobeZoom,
+  clampGlobeTilt,
+  globeLevel,
+  GLOBE_MIN_ZOOM,
+  GLOBE_MAX_ZOOM
+} from '../src/globe-engine.js';
 
 test('globe rotation starts with a stable Asia view and centers a single visited region', () => {
   assert.deepEqual(globeInitialRotation([]), [-105, -20]);
@@ -15,6 +24,8 @@ test('globe zoom stays within its supported range', () => {
   assert.equal(clampGlobeZoom(10), GLOBE_MAX_ZOOM);
   assert.equal(clampGlobeZoom(2.5), 2.5);
   assert.equal(clampGlobeZoom(Number.NaN), GLOBE_MIN_ZOOM);
+  assert.equal(clampGlobeTilt(999), 80);
+  assert.equal(clampGlobeTilt(-999), -80);
 });
 
 test('globe film highlights keep the existing film-count thresholds', () => {
@@ -22,6 +33,25 @@ test('globe film highlights keep the existing film-count thresholds', () => {
   assert.equal(globeLevel(2), 2);
   assert.equal(globeLevel(3), 2);
   assert.equal(globeLevel(4), 3);
+});
+
+test('small countries missing from the 110m geometry keep a usable globe marker', () => {
+  const [lambda, phi] = globeRegionRotation('SG');
+  assert.ok(Math.abs(lambda + 103.8) < 0.01);
+  assert.ok(Math.abs(phi + 1.3667) < 0.01);
+});
+
+test('initial globe view keeps a widely spread set of visited regions in view', () => {
+  const rotation = globeInitialRotation(['US', 'CN', 'JP', 'FR', 'SG'].map(region => ({ region, viewingCount: 1 })));
+  const centerLon = -rotation[0];
+  const centerLat = -rotation[1];
+  const radians = Math.PI / 180;
+  for (const code of ['US', 'CN', 'JP', 'FR', 'SG']) {
+    const [lon, lat] = FALLBACK_COUNTRY_CENTROIDS[code];
+    const cosine = Math.sin(lat * radians) * Math.sin(centerLat * radians)
+      + Math.cos(lat * radians) * Math.cos(centerLat * radians) * Math.cos((lon - centerLon) * radians);
+    assert.ok(cosine > 0.05, code + ' should be on the visible hemisphere');
+  }
 });
 
 test('the screen journey uses the bundled globe instead of the flat world map', async () => {
@@ -42,6 +72,11 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(statsCss, /\.globe-label\[hidden\]/);
   assert.match(explorer, /data-globe-canvas/);
   assert.match(explorer, /addEventListener\('wheel'/);
+  assert.match(explorer, /data-globe-year/);
+  assert.match(explorer, /data-globe-reset/);
+  assert.match(explorer, /data-globe-films/);
+  assert.match(explorer, /tiltByPixels/);
+  assert.match(explorer, /zoomAt/);
   assert.match(engine, /mesh\(/);
   assert.doesNotMatch(engine, /geoGraticule10/);
   assert.match(statsPage, /requestAnimationFrame/);
@@ -50,4 +85,5 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(sw, /\.\/src\/globe-deps\.js\?v=/);
   assert.match(sw, /\.\/src\/globe-engine\.js\?v=/);
   assert.match(sw, /\.\/src\/globe-explorer\.js\?v=/);
+  assert.match(sw, /\.\/src\/globe-fallback-centroids\.js\?v=/);
 });

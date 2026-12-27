@@ -1,54 +1,96 @@
-import { escapeHTML } from './dom.js?v=20261226-107';
-import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261226-107';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-108';
+import {
+  createGlobeRenderer,
+  globeInitialRotation,
+  globeRegionRotation,
+  clampGlobeZoom,
+  clampGlobeTilt
+} from './globe-engine.js?v=20261226-108';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+const RESET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>';
+
+const visibleSubregions = group => (group.subregions || []).filter(subregion => subregion.filmCount > 0);
+
+function countryRowsMarkup(groups) {
+  return groups.map(group => {
+    const subregions = visibleSubregions(group);
+    const subregionMarkup = subregions.length
+      ? '<span class="globe-country__subregions">' + subregions.map(subregion =>
+          escapeHTML(subregion.label) + ' ' + subregion.filmCount + ' 部').join(' · ') + '</span>'
+      : '';
+    return '<button class="globe-country" type="button" data-globe-country="' + escapeHTML(group.region) + '">' +
+      '<span class="globe-country__name">' + escapeHTML(group.label) + '</span>' +
+      '<span class="globe-country__count">' + group.filmCount + ' 部 · ' + group.viewingCount + ' 场</span>' +
+      subregionMarkup +
+    '</button>';
+  }).join('');
+}
 
 export function openGlobeExplorer({
   root,
   groups = [],
+  films = [],
+  years = [],
+  year = 'all',
   summary = '',
   unmappedCount = 0,
   rotation = null,
+  onYearChange,
   onClose
 } = {}) {
+  const normalizedYears = [...new Set(years.map(String))];
+  let currentGroups = groups.slice();
+  let groupByRegion = new Map(currentGroups.map(group => [group.region, group]));
+  const filmById = new Map(films.map(film => [film.id, film]));
+  let currentYear = String(year);
+  let currentSummary = summary;
+  let currentUnmappedCount = Number(unmappedCount) || 0;
+
+  const yearOptions = '<option value="all"' + (currentYear === 'all' ? ' selected' : '') + '>全部</option>' +
+    normalizedYears.map(value => '<option value="' + escapeHTML(value) + '"' + (currentYear === value ? ' selected' : '') + '>' + escapeHTML(value) + '年</option>').join('');
+
   const overlay = document.createElement('section');
   overlay.className = 'globe-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   overlay.setAttribute('aria-labelledby', 'globe-title');
   overlay.setAttribute('aria-describedby', 'globe-summary');
-
-  const rows = groups.map(group => {
-    const subregions = group.subregions?.length
-      ? '<span class="globe-country__subregions">' + group.subregions.map(subregion =>
-          escapeHTML(subregion.label) + ' ' + subregion.filmCount + ' 部').join(' · ') + '</span>'
-      : '';
-    return '<button class="globe-country" type="button" data-globe-country="' + escapeHTML(group.region) + '">' +
-      '<span class="globe-country__name">' + escapeHTML(group.label) + '</span>' +
-      '<span class="globe-country__count">' + group.filmCount + ' 部 · ' + group.viewingCount + ' 场</span>' +
-      subregions +
-    '</button>';
-  }).join('');
-
   overlay.innerHTML =
     '<div class="globe-page">' +
       '<header class="globe-topbar">' +
         '<button class="globe-back" type="button" data-globe-close aria-label="返回观影统计">' + BACK_ICON + '</button>' +
         '<h1 class="globe-title" id="globe-title">银幕旅程</h1>' +
-        '<span class="globe-topbar__spacer" aria-hidden="true"></span>' +
+        '<button class="globe-reset" type="button" data-globe-reset aria-label="重置球体视角">' + RESET_ICON + '</button>' +
       '</header>' +
       '<div class="globe-content">' +
-        '<p class="globe-summary" id="globe-summary">' + escapeHTML(summary) + '</p>' +
+        '<div class="globe-scope-row">' +
+          '<label class="stats-select globe-scope"><span class="stats-select__label">年份</span>' +
+            '<select class="stats-select__control" data-globe-year aria-label="银幕旅程年份"' + (onYearChange ? '' : ' disabled') + '>' + yearOptions + '</select>' +
+          '</label>' +
+          '<p class="globe-summary" id="globe-summary" data-globe-summary>' + escapeHTML(currentSummary) + '</p>' +
+        '</div>' +
         '<div class="globe-stage" data-globe-stage>' +
-          '<canvas class="globe-canvas" data-globe-canvas role="img" aria-label="可左右旋转和缩放的世界球体地图。点击或悬停高亮国家查看名称与场次。"></canvas>' +
+          '<canvas class="globe-canvas" data-globe-canvas tabindex="0" role="img" aria-label="世界球体地图。左右拖动旋转，双指拖动倾斜，双指或滚轮缩放；也可用方向键旋转和倾斜，加减号缩放，Home 重置视角。"></canvas>' +
           '<div class="globe-label" data-globe-label role="status" aria-live="polite" hidden></div>' +
         '</div>' +
-        '<p class="globe-hint">左右拖动旋转 · 双指或滚轮缩放 · 悬停或点击国家</p>' +
+        '<p class="globe-hint">左右拖动旋转 · 双指拖动倾斜 · 双指或滚轮缩放 · 方向键也可调整</p>' +
+        '<div class="globe-legend" aria-label="地图颜色图例">' +
+          '<span class="globe-legend__label">电影数量</span>' +
+          '<span class="globe-legend__item"><i class="globe-legend__swatch globe-legend__swatch--1"></i>1 部</span>' +
+          '<span class="globe-legend__item"><i class="globe-legend__swatch globe-legend__swatch--2"></i>2–3 部</span>' +
+          '<span class="globe-legend__item"><i class="globe-legend__swatch globe-legend__swatch--3"></i>4 部及以上</span>' +
+          '<span class="globe-legend__note">颜色越深，电影越多 · 小国以圆点表示</span>' +
+        '</div>' +
+        '<section class="globe-films" data-globe-films aria-live="polite" hidden></section>' +
         '<section class="globe-countries" aria-labelledby="globe-countries-title">' +
-          '<h2 id="globe-countries-title">抵达的国家 / 地区</h2>' +
-          (rows ? '<div class="globe-countries__rows">' + rows + '</div>' : '<p class="globe-empty">这个范围还没有可标记的国家 / 地区。</p>') +
+          '<h2 id="globe-countries-title">电影来自的国家 / 地区</h2>' +
+          '<div class="globe-countries__rows" data-globe-country-rows role="list">' + countryRowsMarkup(currentGroups) + '</div>' +
+          '<p class="globe-empty" data-globe-empty' + (currentGroups.length ? ' hidden' : '') + '>这个范围还没有可标记的国家 / 地区。</p>' +
         '</section>' +
-        (unmappedCount ? '<p class="globe-note">另有 ' + unmappedCount + ' 部电影的国家 / 地区未识别，暂未标在球体上。</p>' : '') +
+        '<p class="globe-note" data-globe-unmapped' + (currentUnmappedCount ? '' : ' hidden') + '>' +
+          (currentUnmappedCount ? '另有 ' + currentUnmappedCount + ' 部电影的国家 / 地区未识别，暂未标在球体上。' : '') +
+        '</p>' +
       '</div>' +
     '</div>';
 
@@ -57,11 +99,18 @@ export function openGlobeExplorer({
   const canvas = overlay.querySelector('[data-globe-canvas]');
   const stage = overlay.querySelector('[data-globe-stage]');
   const label = overlay.querySelector('[data-globe-label]');
+  const summaryEl = overlay.querySelector('[data-globe-summary]');
+  const yearSelect = overlay.querySelector('[data-globe-year]');
+  const rowsEl = overlay.querySelector('[data-globe-country-rows]');
+  const emptyEl = overlay.querySelector('[data-globe-empty]');
+  const unmappedEl = overlay.querySelector('[data-globe-unmapped]');
+  const filmsPanel = overlay.querySelector('[data-globe-films]');
   const backButton = overlay.querySelector('[data-globe-close]');
-  const groupByRegion = new Map(groups.map(group => [group.region, group]));
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+
   const renderer = createGlobeRenderer(canvas, {
-    groups,
-    rotation: rotation || globeInitialRotation(groups)
+    groups: currentGroups,
+    rotation: rotation || globeInitialRotation(currentGroups)
   });
 
   const pointers = new Map();
@@ -69,6 +118,11 @@ export function openGlobeExplorer({
   let drag = null;
   let pendingRotation = 0;
   let rotationFrame = 0;
+  let pinchFrame = 0;
+  let pendingPinch = null;
+  let inertiaFrame = 0;
+  let inertiaVelocity = 0;
+  let viewAnimationFrame = 0;
   let gestureMoved = false;
   let gesturePinched = false;
   let activeRegion = null;
@@ -78,6 +132,64 @@ export function openGlobeExplorer({
   const pointFor = event => {
     const rect = canvas.getBoundingClientRect();
     return [event.clientX - rect.left, event.clientY - rect.top];
+  };
+
+  const updateFilmsPanel = region => {
+    if (!region) {
+      filmsPanel.hidden = true;
+      filmsPanel.innerHTML = '';
+      return;
+    }
+    const group = groupByRegion.get(region);
+    const groupFilms = (group?.filmIds || []).map(id => filmById.get(id)).filter(Boolean);
+    if (!group || !groupFilms.length) {
+      filmsPanel.hidden = true;
+      filmsPanel.innerHTML = '';
+      return;
+    }
+    filmsPanel.hidden = false;
+    filmsPanel.innerHTML =
+      '<h2 class="globe-films__title">' + escapeHTML(group.label) + ' · ' + groupFilms.length + ' 部电影</h2>' +
+      '<div class="globe-films__rows">' +
+        groupFilms.map(film =>
+          '<div class="globe-film">' +
+            '<span class="globe-film__poster">' + filmPoster(film, 'globe-film__image') + '</span>' +
+            '<span class="globe-film__title">' + escapeHTML(film.title) + '</span>' +
+          '</div>'
+        ).join('') +
+      '</div>';
+  };
+
+  const updateLabel = () => {
+    const region = hoveredRegion || activeRegion;
+    const group = region ? groupByRegion.get(region) : null;
+    const marker = region ? renderer.getMarker(region) : null;
+    if (!group || !marker) {
+      label.hidden = true;
+      label.textContent = '';
+      return;
+    }
+    const subregions = visibleSubregions(group);
+    const subregionMarkup = subregions.length
+      ? '<span class="globe-label__sub">' + subregions.map(subregion =>
+          escapeHTML(subregion.label) + ' ' + subregion.filmCount + ' 部').join(' · ') + '</span>'
+      : '';
+    label.innerHTML =
+      '<strong class="globe-label__name">' + escapeHTML(group.label) + '</strong>' +
+      '<span class="globe-label__meta">' + group.filmCount + ' 部 · ' + group.viewingCount + ' 场</span>' +
+      subregionMarkup;
+    label.hidden = false;
+    const width = label.offsetWidth;
+    const height = label.offsetHeight;
+    const stageWidth = stage.clientWidth;
+    const stageHeight = stage.clientHeight;
+    let left = marker.x - width / 2;
+    let top = marker.y - height - 18;
+    if (top < 6) top = marker.y + 18;
+    left = Math.max(8, Math.min(stageWidth - width - 8, left));
+    top = Math.max(8, Math.min(stageHeight - height - 8, top));
+    label.style.left = Math.round(left) + 'px';
+    label.style.top = Math.round(top) + 'px';
   };
 
   const setHover = region => {
@@ -92,40 +204,21 @@ export function openGlobeExplorer({
     activeRegion = region;
     renderer.setActiveRegion(region);
     updateLabel();
+    updateFilmsPanel(region);
   };
 
-  function updateLabel() {
-    const region = hoveredRegion || activeRegion;
-    const group = region ? groupByRegion.get(region) : null;
-    const marker = region ? renderer.getMarker(region) : null;
-    if (!group || !marker) {
-      label.hidden = true;
-      label.textContent = '';
-      return;
-    }
-    const subregions = group.subregions?.length
-      ? '<span class="globe-label__sub">' + group.subregions.map(subregion =>
-          escapeHTML(subregion.label) + ' ' + subregion.filmCount + ' 部').join(' · ') + '</span>'
-      : '';
-    label.innerHTML =
-      '<strong class="globe-label__name">' + escapeHTML(group.label) + '</strong>' +
-      '<span class="globe-label__meta">' + group.filmCount + ' 部 · ' + group.viewingCount + ' 场</span>' +
-      subregions;
-    label.hidden = false;
-    const width = label.offsetWidth;
-    const height = label.offsetHeight;
-    const stageWidth = stage.clientWidth;
-    const stageHeight = stage.clientHeight;
-    let left = marker.x - width / 2;
-    let top = marker.y - height - 18;
-    if (top < 6) top = marker.y + 18;
-    left = Math.max(8, Math.min(stageWidth - width - 8, left));
-    top = Math.max(8, Math.min(stageHeight - height - 8, top));
-    label.style.left = Math.round(left) + 'px';
-    label.style.top = Math.round(top) + 'px';
-  }
-
   const clearHover = () => setHover(null);
+
+  const stopInertia = () => {
+    if (inertiaFrame) cancelAnimationFrame(inertiaFrame);
+    inertiaFrame = 0;
+    inertiaVelocity = 0;
+  };
+
+  const stopViewAnimation = () => {
+    if (viewAnimationFrame) cancelAnimationFrame(viewAnimationFrame);
+    viewAnimationFrame = 0;
+  };
 
   const flushRotation = () => {
     if (rotationFrame) {
@@ -156,6 +249,112 @@ export function openGlobeExplorer({
     });
   };
 
+  const flushPinch = () => {
+    if (pinchFrame) {
+      cancelAnimationFrame(pinchFrame);
+      pinchFrame = 0;
+    }
+    if (!pendingPinch) return;
+    const pending = pendingPinch;
+    pendingPinch = null;
+    if (Math.abs(pending.tilt) >= 0.1) renderer.tiltByPixels(pending.tilt);
+    const zoom = pending.zoom;
+    const factor = zoom / renderer.getZoom();
+    if (Math.abs(factor - 1) > 0.0001) renderer.zoomAt(pending.anchorX, pending.anchorY, factor);
+    updateLabel();
+  };
+
+  const queuePinch = (tilt, zoom, anchorX, anchorY) => {
+    if (!pendingPinch) pendingPinch = { tilt: 0, zoom: renderer.getZoom(), anchorX, anchorY };
+    pendingPinch.tilt += tilt;
+    pendingPinch.zoom = zoom;
+    pendingPinch.anchorX = anchorX;
+    pendingPinch.anchorY = anchorY;
+    if (pinchFrame) return;
+    pinchFrame = requestAnimationFrame(() => {
+      pinchFrame = 0;
+      flushPinch();
+    });
+  };
+
+  const startInertia = velocity => {
+    if (reduceMotion || Math.abs(velocity) < 0.8) return;
+    stopInertia();
+    inertiaVelocity = Math.max(-36, Math.min(36, velocity));
+    const step = () => {
+      if (closed || !inertiaVelocity) {
+        inertiaFrame = 0;
+        return;
+      }
+      renderer.rotateByPixels(inertiaVelocity);
+      updateLabel();
+      inertiaVelocity *= 0.93;
+      if (Math.abs(inertiaVelocity) < 0.15) {
+        inertiaFrame = 0;
+        inertiaVelocity = 0;
+        return;
+      }
+      inertiaFrame = requestAnimationFrame(step);
+    };
+    inertiaFrame = requestAnimationFrame(step);
+  };
+
+  const animateView = (targetRotation, targetZoom, duration = 260) => {
+    stopViewAnimation();
+    stopInertia();
+    flushRotation();
+    const startRotation = renderer.getRotation();
+    const startZoom = renderer.getZoom();
+    let deltaLon = targetRotation[0] - startRotation[0];
+    deltaLon = ((deltaLon + 180) % 360 + 360) % 360 - 180;
+    const targetLon = startRotation[0] + deltaLon;
+    const targetLat = clampGlobeTilt(targetRotation[1]);
+    if (reduceMotion) {
+      renderer.setRotation([targetLon, targetLat]);
+      renderer.setZoom(targetZoom);
+      updateLabel();
+      return;
+    }
+    const startTime = performance.now();
+    const step = now => {
+      const progress = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      renderer.setRotation([
+        startRotation[0] + (targetLon - startRotation[0]) * eased,
+        startRotation[1] + (targetLat - startRotation[1]) * eased
+      ]);
+      renderer.setZoom(startZoom + (targetZoom - startZoom) * eased);
+      updateLabel();
+      if (progress < 1) {
+        viewAnimationFrame = requestAnimationFrame(step);
+      } else {
+        viewAnimationFrame = 0;
+      }
+    };
+    viewAnimationFrame = requestAnimationFrame(step);
+  };
+
+  const resetView = () => {
+    stopInertia();
+    stopViewAnimation();
+    if (pinchFrame) {
+      cancelAnimationFrame(pinchFrame);
+      pinchFrame = 0;
+    }
+    pendingPinch = null;
+    if (rotationFrame) {
+      cancelAnimationFrame(rotationFrame);
+      rotationFrame = 0;
+    }
+    pendingRotation = 0;
+    activeRegion = null;
+    hoveredRegion = null;
+    renderer.resetView();
+    canvas.style.cursor = 'grab';
+    updateLabel();
+    updateFilmsPanel(null);
+  };
+
   const finishGesture = () => {
     drag = null;
     pinch = null;
@@ -166,22 +365,34 @@ export function openGlobeExplorer({
 
   const onPointerDown = event => {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
+    stopInertia();
+    stopViewAnimation();
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     try { canvas.setPointerCapture(event.pointerId); } catch { /* pointer capture can be unavailable */ }
     if (pointers.size === 1) {
-      drag = { id: event.pointerId, lastX: event.clientX };
+      drag = {
+        id: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        lastX: event.clientX,
+        lastDx: 0,
+        lastTime: event.timeStamp,
+        axis: null
+      };
       pinch = null;
       gestureMoved = false;
       gesturePinched = false;
       canvas.style.cursor = 'grabbing';
     } else if (pointers.size === 2) {
+      flushRotation();
       drag = null;
       gesturePinched = true;
       clearHover();
       const points = [...pointers.values()];
       pinch = {
         distance: Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y),
-        zoom: renderer.getZoom()
+        zoom: renderer.getZoom(),
+        lastMidY: (points[0].y + points[1].y) / 2
       };
     }
   };
@@ -198,26 +409,51 @@ export function openGlobeExplorer({
     if (pointers.size === 2 && pinch) {
       const points = [...pointers.values()];
       const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
-      if (pinch.distance > 0) renderer.setZoom(pinch.zoom * distance / pinch.distance);
-      updateLabel();
+      const midX = (points[0].x + points[1].x) / 2;
+      const midY = (points[0].y + points[1].y) / 2;
+      const deltaY = midY - pinch.lastMidY;
+      pinch.lastMidY = midY;
+      const rect = canvas.getBoundingClientRect();
+      const targetZoom = pinch.distance > 0
+        ? clampGlobeZoom(pinch.zoom * distance / pinch.distance)
+        : renderer.getZoom();
+      queuePinch(deltaY, targetZoom, midX - rect.left, midY - rect.top);
       return;
     }
     if (!drag || drag.id !== event.pointerId) return;
+    const totalX = event.clientX - drag.startX;
+    const totalY = event.clientY - drag.startY;
+    if (!drag.axis && Math.max(Math.abs(totalX), Math.abs(totalY)) > 6) {
+      drag.axis = Math.abs(totalX) >= Math.abs(totalY) ? 'x' : 'y';
+    }
+    if (Math.max(Math.abs(totalX), Math.abs(totalY)) > 4) gestureMoved = true;
     const dx = event.clientX - drag.lastX;
     drag.lastX = event.clientX;
-    if (Math.abs(dx) < 0.1) return;
-    if (Math.abs(dx) > 2) gestureMoved = true;
+    drag.lastDx = dx;
+    drag.lastTime = event.timeStamp;
+    if (drag.axis !== 'x' || Math.abs(dx) < 0.1) return;
     queueRotation(dx);
   };
 
   const releasePointer = event => {
     if (!pointers.has(event.pointerId)) return;
+    const dragState = drag;
+    const hadOnePointer = pointers.size === 1;
+    flushPinch();
     flushRotation();
     pointers.delete(event.pointerId);
     try { canvas.releasePointerCapture(event.pointerId); } catch { /* already released */ }
     if (pointers.size === 1) {
       const [pointerId, point] = pointers.entries().next().value;
-      drag = { id: pointerId, lastX: point.x };
+      drag = {
+        id: pointerId,
+        startX: point.x,
+        startY: point.y,
+        lastX: point.x,
+        lastDx: 0,
+        lastTime: event.timeStamp,
+        axis: null
+      };
       pinch = null;
       return;
     }
@@ -228,7 +464,13 @@ export function openGlobeExplorer({
         setActive(renderer.hitTest(x, y)?.region || null);
         setHover(null);
       }
+      let velocity = 0;
+      if (event.type === 'pointerup' && hadOnePointer && dragState && dragState.axis === 'x' && gestureMoved && !gesturePinched) {
+        const elapsed = event.timeStamp - dragState.lastTime;
+        if (elapsed > 0 && elapsed < 90) velocity = dragState.lastDx / elapsed * 16.667;
+      }
       finishGesture();
+      if (velocity) startInertia(velocity);
     }
   };
 
@@ -241,10 +483,84 @@ export function openGlobeExplorer({
 
   const onWheel = event => {
     event.preventDefault();
+    stopInertia();
+    stopViewAnimation();
+    if (pinchFrame) {
+      cancelAnimationFrame(pinchFrame);
+      pinchFrame = 0;
+    }
+    pendingPinch = null;
     const strength = event.ctrlKey ? 0.01 : 0.0015;
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
-    renderer.setZoom(renderer.getZoom() * Math.exp(-event.deltaY * unit * strength));
+    const rect = canvas.getBoundingClientRect();
+    renderer.zoomAt(
+      event.clientX - rect.left,
+      event.clientY - rect.top,
+      Math.exp(-event.deltaY * unit * strength)
+    );
     updateLabel();
+  };
+
+  const onCanvasKeyDown = event => {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    const rotation = renderer.getRotation();
+    const tiltStep = 8;
+    let handled = true;
+    if (event.key === 'ArrowLeft') renderer.setRotation([rotation[0] - tiltStep, rotation[1]]);
+    else if (event.key === 'ArrowRight') renderer.setRotation([rotation[0] + tiltStep, rotation[1]]);
+    else if (event.key === 'ArrowUp') renderer.setRotation([rotation[0], clampGlobeTilt(rotation[1] - tiltStep)]);
+    else if (event.key === 'ArrowDown') renderer.setRotation([rotation[0], clampGlobeTilt(rotation[1] + tiltStep)]);
+    else if (event.key === '+' || event.key === '=') renderer.setZoom(renderer.getZoom() * 1.25);
+    else if (event.key === '-' || event.key === '_') renderer.setZoom(renderer.getZoom() / 1.25);
+    else if (event.key === 'Home') resetView();
+    else handled = false;
+    if (!handled) return;
+    event.preventDefault();
+    if (event.key !== 'Home') {
+      stopInertia();
+      stopViewAnimation();
+      flushRotation();
+      updateLabel();
+    }
+  };
+
+  const onYearSelectChange = event => {
+    if (!event.target.matches('[data-globe-year]')) return;
+    const nextYear = event.target.value;
+    if (nextYear === currentYear || !onYearChange) return;
+    stopInertia();
+    stopViewAnimation();
+    if (pinchFrame) {
+      cancelAnimationFrame(pinchFrame);
+      pinchFrame = 0;
+    }
+    pendingPinch = null;
+    if (rotationFrame) {
+      cancelAnimationFrame(rotationFrame);
+      rotationFrame = 0;
+    }
+    pendingRotation = 0;
+    const result = onYearChange(nextYear);
+    if (!result) return;
+    currentYear = nextYear;
+    currentGroups = result.groups || [];
+    groupByRegion = new Map(currentGroups.map(group => [group.region, group]));
+    currentSummary = result.summary || '';
+    currentUnmappedCount = Number(result.unmappedCount) || 0;
+    activeRegion = null;
+    hoveredRegion = null;
+    summaryEl.textContent = currentSummary;
+    rowsEl.innerHTML = countryRowsMarkup(currentGroups);
+    emptyEl.hidden = currentGroups.length > 0;
+    unmappedEl.hidden = !currentUnmappedCount;
+    unmappedEl.textContent = currentUnmappedCount
+      ? '另有 ' + currentUnmappedCount + ' 部电影的国家 / 地区未识别，暂未标在球体上。' : '';
+    yearSelect.value = currentYear;
+    renderer.setGroups(currentGroups);
+    renderer.resetView();
+    canvas.style.cursor = 'grab';
+    updateLabel();
+    updateFilmsPanel(null);
   };
 
   const onOverlayClick = event => {
@@ -252,20 +568,37 @@ export function openGlobeExplorer({
       close();
       return;
     }
+    if (event.target.closest('[data-globe-reset]')) {
+      resetView();
+      return;
+    }
     const countryButton = event.target.closest('[data-globe-country]');
     if (countryButton) {
       const region = countryButton.dataset.globeCountry;
       if (!groupByRegion.has(region)) return;
       setHover(null);
-      activeRegion = region;
-      renderer.focusRegion(region);
-      updateLabel();
+      setActive(region);
+      const target = globeRegionRotation(region);
+      if (target) {
+        renderer.centerView();
+        animateView(target, renderer.getZoom());
+      } else {
+        renderer.focusRegion(region);
+        updateLabel();
+      }
     }
   };
 
   const close = () => {
     if (closed) return;
     closed = true;
+    stopInertia();
+    stopViewAnimation();
+    if (pinchFrame) {
+      cancelAnimationFrame(pinchFrame);
+      pinchFrame = 0;
+    }
+    pendingPinch = null;
     if (rotationFrame) {
       cancelAnimationFrame(rotationFrame);
       rotationFrame = 0;
@@ -278,6 +611,10 @@ export function openGlobeExplorer({
     canvas.removeEventListener('pointercancel', onPointerCancel);
     canvas.removeEventListener('pointerleave', onPointerLeave);
     canvas.removeEventListener('wheel', onWheel);
+    canvas.removeEventListener('keydown', onCanvasKeyDown);
+    overlay.removeEventListener('change', onYearSelectChange);
+    overlay.removeEventListener('click', onOverlayClick);
+    overlay.removeEventListener('keydown', onKeyDown);
     overlay.remove();
     onClose?.();
   };
@@ -289,7 +626,7 @@ export function openGlobeExplorer({
       return;
     }
     if (event.key !== 'Tab') return;
-    const focusable = [...overlay.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    const focusable = [...overlay.querySelectorAll('button, [href], input, select, textarea, canvas[tabindex], [tabindex]:not([tabindex="-1"])')]
       .filter(element => !element.disabled && !element.hidden && element.getClientRects().length);
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
@@ -309,6 +646,8 @@ export function openGlobeExplorer({
   canvas.addEventListener('pointercancel', onPointerCancel);
   canvas.addEventListener('pointerleave', onPointerLeave);
   canvas.addEventListener('wheel', onWheel, { passive: false });
+  canvas.addEventListener('keydown', onCanvasKeyDown);
+  overlay.addEventListener('change', onYearSelectChange);
   overlay.addEventListener('click', onOverlayClick);
   overlay.addEventListener('keydown', onKeyDown);
 

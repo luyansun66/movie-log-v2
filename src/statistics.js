@@ -1,4 +1,4 @@
-import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-107';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-108';
 
 export const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -186,6 +186,7 @@ export function summarizeCountries(films, viewings, {
     region: group.region,
     label: group.region === 'CN' ? '中国' : group.label,
     filmCount: group.films.size,
+    filmIds: [...group.films],
     viewingCount: group.viewingCount,
     subregions: [...group.subregions.values()]
       .map(subregion => ({ label: subregion.label, filmCount: subregion.films.size, viewingCount: subregion.viewingCount }))

@@ -1,9 +1,9 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-107';
-import { formatCalendarDate } from './release-date.js?v=20261226-107';
-import { localDateString } from './model.js?v=20261226-107';
-import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-107';
-import { openGlobeExplorer } from './globe-explorer.js?v=20261226-107';
-import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261226-107';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-108';
+import { formatCalendarDate } from './release-date.js?v=20261226-108';
+import { localDateString } from './model.js?v=20261226-108';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-108';
+import { openGlobeExplorer } from './globe-explorer.js?v=20261226-108';
+import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261226-108';
 import {
   availableYears,
   buildMonthGrid,
@@ -12,7 +12,7 @@ import {
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261226-107';
+} from './statistics.js?v=20261226-108';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
@@ -310,12 +310,13 @@ export function openStatsPagePanel({
     const journey = summarizeCountries(currentFilms, scopeViewings, { aliases: COUNTRY_ALIASES, labels: COUNTRY_LABELS });
     const scopeLabel = journeyYear === null ? '至今' : journeyYear + '年';
     const scopeSummary = journey.regionCount
-      ? scopeLabel + '抵达 ' + journey.regionCount + ' 个国家 / 地区'
+      ? scopeLabel + '看过的电影来自 ' + journey.regionCount + ' 个国家 / 地区'
       : scopeLabel + '还没有可标记的国家 / 地区';
     currentJourney = Object.assign({}, journey, { scopeLabel, scopeSummary });
     const rows = journey.groups.map(group => {
-      const subregions = group.subregions.length
-        ? '<span class="stats-journey__subregions">' + group.subregions.map(subregion =>
+      const visibleSubregions = group.subregions.filter(subregion => subregion.filmCount > 0);
+      const subregions = visibleSubregions.length
+        ? '<span class="stats-journey__subregions">' + visibleSubregions.map(subregion =>
             escapeHTML(subregion.label) + ' ' + subregion.filmCount + ' 部').join(' · ') + '</span>'
         : '';
       return '<div class="stats-journey__row" role="listitem">' +
@@ -384,12 +385,25 @@ export function openStatsPagePanel({
   const attachPreviewRotation = (button, renderer) => {
     let pointerId = null;
     let startX = 0;
+    let startY = 0;
     let lastX = 0;
+    let lastDx = 0;
+    let lastTime = 0;
+    let axis = null;
     let moved = false;
     let pendingRotation = 0;
     let rotationFrame = 0;
+    let inertiaFrame = 0;
+    let inertiaVelocity = 0;
     let suppressClick = false;
     let suppressTimer = 0;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || false;
+
+    const stopInertia = () => {
+      if (inertiaFrame) cancelAnimationFrame(inertiaFrame);
+      inertiaFrame = 0;
+      inertiaVelocity = 0;
+    };
 
     const flushRotation = () => {
       if (rotationFrame) {
@@ -418,29 +432,60 @@ export function openStatsPagePanel({
       });
     };
 
-    const finish = () => {
+    const startInertia = velocity => {
+      if (reduceMotion || Math.abs(velocity) < 0.8) return;
+      stopInertia();
+      inertiaVelocity = Math.max(-30, Math.min(30, velocity));
+      const step = () => {
+        if (!button.isConnected || !inertiaVelocity) {
+          inertiaFrame = 0;
+          return;
+        }
+        renderer.rotateByPixels(inertiaVelocity);
+        inertiaVelocity *= 0.92;
+        if (Math.abs(inertiaVelocity) < 0.15) {
+          inertiaFrame = 0;
+          inertiaVelocity = 0;
+          return;
+        }
+        inertiaFrame = requestAnimationFrame(step);
+      };
+      inertiaFrame = requestAnimationFrame(step);
+    };
+
+    const finish = allowInertia => {
       if (pointerId === null) return;
       const id = pointerId;
       pointerId = null;
       flushRotation();
       try { button.releasePointerCapture(id); } catch { /* already released */ }
       button.style.cursor = '';
-      if (moved) {
+      if (moved && allowInertia) {
         suppressClick = true;
         clearTimeout(suppressTimer);
         suppressTimer = window.setTimeout(() => { suppressClick = false; }, 350);
       }
+      const velocity = allowInertia && moved && axis === 'x'
+        ? lastDx / Math.max(1, performance.now() - lastTime) * 16.667
+        : 0;
       moved = false;
+      axis = null;
+      if (velocity) startInertia(velocity);
     };
 
     const onPointerDown = event => {
       if (pointerId !== null) return;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
+      stopInertia();
       suppressClick = false;
       clearTimeout(suppressTimer);
       pointerId = event.pointerId;
       startX = event.clientX;
+      startY = event.clientY;
       lastX = event.clientX;
+      lastDx = 0;
+      lastTime = performance.now();
+      axis = null;
       moved = false;
       try { button.setPointerCapture(pointerId); } catch { /* pointer capture can be unavailable */ }
       button.style.cursor = 'grabbing';
@@ -448,14 +493,26 @@ export function openStatsPagePanel({
 
     const onPointerMove = event => {
       if (pointerId === null || event.pointerId !== pointerId) return;
+      const totalX = event.clientX - startX;
+      const totalY = event.clientY - startY;
+      if (!axis && Math.max(Math.abs(totalX), Math.abs(totalY)) > 6) {
+        axis = Math.abs(totalX) >= Math.abs(totalY) ? 'x' : 'y';
+      }
       const dx = event.clientX - lastX;
       lastX = event.clientX;
-      if (Math.abs(event.clientX - startX) > 4) moved = true;
-      if (Math.abs(dx) >= 0.1) queueRotation(dx);
+      lastDx = dx;
+      lastTime = performance.now();
+      if (Math.max(Math.abs(totalX), Math.abs(totalY)) > 4) moved = true;
+      if (axis !== 'x' || Math.abs(dx) < 0.1) return;
+      queueRotation(dx);
     };
 
     const onPointerUp = event => {
-      if (event.pointerId === pointerId) finish();
+      if (event.pointerId === pointerId) finish(true);
+    };
+
+    const onPointerCancel = event => {
+      if (event.pointerId === pointerId) finish(false);
     };
 
     const onClickCapture = event => {
@@ -469,7 +526,7 @@ export function openStatsPagePanel({
     button.addEventListener('pointerdown', onPointerDown);
     button.addEventListener('pointermove', onPointerMove);
     button.addEventListener('pointerup', onPointerUp);
-    button.addEventListener('pointercancel', onPointerUp);
+    button.addEventListener('pointercancel', onPointerCancel);
     button.addEventListener('click', onClickCapture, true);
   };
 
@@ -500,19 +557,32 @@ export function openStatsPagePanel({
     const globeButton = event.target.closest('[data-stats-globe-open]');
     if (globeButton) {
       if (globeExplorer || !currentJourney) return;
+      const { years } = getBounds();
       setInert(true);
       try {
         globeExplorer = openGlobeExplorer({
           root,
           groups: currentJourney.groups,
+          films: currentFilms,
+          years,
+          year: state.journeyYear,
           summary: currentJourney.scopeSummary,
           unmappedCount: currentJourney.unmapped.filmCount,
           rotation: previewRenderer?.getRotation() || null,
+          onYearChange: value => {
+            state.journeyYear = value;
+            render();
+            return {
+              groups: currentJourney.groups,
+              summary: currentJourney.scopeSummary,
+              unmappedCount: currentJourney.unmapped.filmCount
+            };
+          },
           onClose: () => {
             globeExplorer = null;
             setInert(false);
-            if (globeButton.isConnected) globeButton.focus({ preventScroll: true });
-            else closeButton.focus({ preventScroll: true });
+            const currentButton = overlay.querySelector('[data-stats-globe-open]');
+            (currentButton || closeButton).focus({ preventScroll: true });
           }
         });
       } catch (error) {

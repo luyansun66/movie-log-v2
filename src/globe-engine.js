@@ -7,13 +7,46 @@ import {
   mesh,
   WORLD_TOPOLOGY,
   NUMERIC_TO_ALPHA2
-} from './globe-deps.js?v=20261226-107';
+} from './globe-deps.js?v=20261226-108';
+import { FALLBACK_COUNTRY_CENTROIDS } from './globe-fallback-centroids.js?v=20261226-108';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
 export const GLOBE_MIN_ZOOM = 1;
 export const GLOBE_MAX_ZOOM = 4;
+export const GLOBE_MAX_TILT = 80;
 const DEFAULT_ROTATION = [-105, -20];
+const HIGH_CONTRAST = typeof window !== 'undefined'
+  && window.matchMedia?.('(prefers-contrast: more)').matches;
+const GLOBE_PALETTE = HIGH_CONTRAST ? {
+  ocean: ['#f7faff', '#cddbea', '#a9bdd4'],
+  land: '#c7d3e2',
+  border: 'rgba(15,23,42,.5)',
+  borderWidth: 0.85,
+  visited: ['rgba(47,123,246,.5)', 'rgba(47,123,246,.7)', 'rgba(47,123,246,.9)'],
+  highlight: 'rgba(15,23,42,.85)',
+  glow: 'rgba(47,123,246,.65)',
+  glowMid: 'rgba(47,123,246,.34)',
+  glowActive: 'rgba(47,123,246,.85)',
+  glowActiveMid: 'rgba(47,123,246,.42)',
+  marker: '#1d5fdc',
+  markerActive: '#1d4ed8',
+  rim: 'rgba(255,255,255,.98)'
+} : {
+  ocean: ['#f8fafd', '#e6edf6', '#cfdae8'],
+  land: '#dfe7f0',
+  border: 'rgba(255,255,255,.82)',
+  borderWidth: 0.65,
+  visited: ['rgba(47,123,246,.34)', 'rgba(47,123,246,.52)', 'rgba(47,123,246,.74)'],
+  highlight: 'rgba(15,23,42,.6)',
+  glow: 'rgba(47,123,246,.5)',
+  glowMid: 'rgba(47,123,246,.22)',
+  glowActive: 'rgba(47,123,246,.7)',
+  glowActiveMid: 'rgba(47,123,246,.32)',
+  marker: '#4a8ff8',
+  markerActive: '#2f7bf6',
+  rim: 'rgba(255,255,255,.95)'
+};
 
 const countryFeatures = feature(WORLD_TOPOLOGY, WORLD_TOPOLOGY.objects.countries).features.map(source => {
   const numeric = String(source.id).padStart(3, '0');
@@ -39,6 +72,10 @@ for (const country of countryFeatures) {
   featuresByRegion.get(region).push(country);
   if (!markerPositions.has(region) || alpha2 === region) markerPositions.set(region, geoCentroid(country));
 }
+for (const [alpha2, position] of Object.entries(FALLBACK_COUNTRY_CENTROIDS)) {
+  const region = alpha2 === 'TW' || alpha2 === 'HK' ? 'CN' : alpha2;
+  if (!markerPositions.has(region) && Array.isArray(position)) markerPositions.set(region, position);
+}
 
 export function clampGlobeZoom(value) {
   const numeric = Number(value);
@@ -52,25 +89,51 @@ export function globeLevel(filmCount) {
   return 1;
 }
 
+export function clampGlobeTilt(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 0;
+  return Math.max(-GLOBE_MAX_TILT, Math.min(GLOBE_MAX_TILT, numeric));
+}
+
+export function globeRegionRotation(region) {
+  const position = markerPositions.get(region);
+  return position ? [-position[0], clampGlobeTilt(-position[1])] : null;
+}
+
 export function globeInitialRotation(groups = []) {
-  let x = 0;
-  let y = 0;
-  let latitude = 0;
-  let weight = 0;
+  const samples = [];
   for (const group of groups) {
     const position = markerPositions.get(group?.region);
     if (!position) continue;
     const amount = Math.max(1, Number(group.viewingCount) || Number(group.filmCount) || 1);
-    const lon = position[0] * DEG;
-    const lat = position[1] * DEG;
-    x += Math.cos(lat) * Math.cos(lon) * amount;
-    y += Math.cos(lat) * Math.sin(lon) * amount;
-    latitude += lat * amount;
-    weight += amount;
+    samples.push({ lon: position[0] * DEG, lat: position[1] * DEG, weight: amount });
   }
-  if (!weight) return DEFAULT_ROTATION.slice();
-  if (Math.hypot(x, y) < 1e-6) return [-180, -(latitude / weight) / DEG];
-  return [-Math.atan2(y, x) / DEG, -(latitude / weight) / DEG];
+  if (!samples.length) return DEFAULT_ROTATION.slice();
+
+  const candidates = samples.map(sample => [sample.lon, sample.lat]);
+  for (let longitude = -180; longitude < 180; longitude += 20) {
+    for (let latitude = -75; latitude <= 75; latitude += 15) {
+      candidates.push([longitude * DEG, latitude * DEG]);
+    }
+  }
+
+  let best = { visible: -1, proximity: -1, lon: DEFAULT_ROTATION[0] * -DEG, lat: DEFAULT_ROTATION[1] * -DEG };
+  for (const [centerLon, centerLat] of candidates) {
+    let visible = 0;
+    let proximity = 0;
+    for (const sample of samples) {
+      const cosine = Math.sin(sample.lat) * Math.sin(centerLat)
+        + Math.cos(sample.lat) * Math.cos(centerLat) * Math.cos(sample.lon - centerLon);
+      if (cosine > 0.05) {
+        visible += sample.weight;
+        proximity += sample.weight * cosine;
+      }
+    }
+    if (visible > best.visible || (visible === best.visible && proximity > best.proximity)) {
+      best = { visible, proximity, lon: centerLon, lat: centerLat };
+    }
+  }
+  return [-best.lon / DEG, clampGlobeTilt(-best.lat / DEG)];
 }
 
 function isVisible(position, rotation) {
@@ -104,6 +167,8 @@ export function createGlobeRenderer(canvas, {
   let dpr = 1;
   let baseScale = 0;
   let lastRadius = 0;
+  let viewCenterX = 0;
+  let viewCenterY = 0;
   let lastProjection = null;
   let markers = [];
   let destroyed = false;
@@ -123,7 +188,6 @@ export function createGlobeRenderer(canvas, {
 
     const padding = Math.max(2, Math.min(cssWidth, cssHeight) * 0.015);
     const projection = geoOrthographic()
-      .translate([cssWidth / 2, cssHeight / 2])
       .rotate(currentRotation)
       .clipAngle(90)
       .precision(0.3);
@@ -133,12 +197,13 @@ export function createGlobeRenderer(canvas, {
     );
     baseScale = projection.scale();
     const radius = baseScale * currentZoom;
+    projection.translate([viewCenterX, viewCenterY]);
     projection.scale(radius);
     lastProjection = projection;
     lastRadius = radius;
 
-    const cx = cssWidth / 2;
-    const cy = cssHeight / 2;
+    const cx = viewCenterX;
+    const cy = viewCenterY;
     const path = geoPath(projection, ctx);
 
     ctx.save();
@@ -148,9 +213,9 @@ export function createGlobeRenderer(canvas, {
       cx - radius * 0.36, cy - radius * 0.4, radius * 0.05,
       cx, cy, radius * 1.05
     );
-    ocean.addColorStop(0, '#f8fafd');
-    ocean.addColorStop(0.62, '#e6edf6');
-    ocean.addColorStop(1, '#cfdae8');
+    ocean.addColorStop(0, GLOBE_PALETTE.ocean[0]);
+    ocean.addColorStop(0.62, GLOBE_PALETTE.ocean[1]);
+    ocean.addColorStop(1, GLOBE_PALETTE.ocean[2]);
     ctx.fillStyle = ocean;
     ctx.fill();
 
@@ -161,7 +226,7 @@ export function createGlobeRenderer(canvas, {
 
     ctx.beginPath();
     path(landFeature);
-    ctx.fillStyle = '#dfe7f0';
+    ctx.fillStyle = GLOBE_PALETTE.land;
     ctx.fill();
 
     const featuresByLevel = [[], [], []];
@@ -170,7 +235,7 @@ export function createGlobeRenderer(canvas, {
       if (!group) continue;
       featuresByLevel[globeLevel(group.filmCount) - 1].push(country);
     }
-    const visitedFills = ['rgba(47,123,246,.34)', 'rgba(47,123,246,.52)', 'rgba(47,123,246,.74)'];
+    const visitedFills = GLOBE_PALETTE.visited;
     for (let index = 0; index < featuresByLevel.length; index++) {
       if (!featuresByLevel[index].length) continue;
       ctx.beginPath();
@@ -181,8 +246,8 @@ export function createGlobeRenderer(canvas, {
 
     ctx.beginPath();
     path(borderMesh);
-    ctx.strokeStyle = 'rgba(255,255,255,.82)';
-    ctx.lineWidth = 0.65;
+    ctx.strokeStyle = GLOBE_PALETTE.border;
+    ctx.lineWidth = GLOBE_PALETTE.borderWidth;
     ctx.stroke();
 
     const highlightedRegion = currentHoverRegion || currentActiveRegion;
@@ -190,7 +255,7 @@ export function createGlobeRenderer(canvas, {
       for (const country of featuresByRegion.get(highlightedRegion) || []) {
         ctx.beginPath();
         path(country);
-        ctx.strokeStyle = 'rgba(15,23,42,.6)';
+        ctx.strokeStyle = GLOBE_PALETTE.highlight;
         ctx.lineWidth = 1.1;
         ctx.stroke();
       }
@@ -207,8 +272,8 @@ export function createGlobeRenderer(canvas, {
       const markerRadius = baseMarkerRadius * (selected ? 1.24 : 1);
       const glowRadius = markerRadius * (selected ? 4 : 3.3);
       const glow = ctx.createRadialGradient(point[0], point[1], 0, point[0], point[1], glowRadius);
-      glow.addColorStop(0, selected ? 'rgba(47,123,246,.7)' : 'rgba(47,123,246,.5)');
-      glow.addColorStop(0.36, selected ? 'rgba(47,123,246,.32)' : 'rgba(47,123,246,.22)');
+      glow.addColorStop(0, selected ? GLOBE_PALETTE.glowActive : GLOBE_PALETTE.glow);
+      glow.addColorStop(0.36, selected ? GLOBE_PALETTE.glowActiveMid : GLOBE_PALETTE.glowMid);
       glow.addColorStop(1, 'rgba(47,123,246,0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
@@ -217,7 +282,7 @@ export function createGlobeRenderer(canvas, {
 
       ctx.beginPath();
       ctx.arc(point[0], point[1], markerRadius, 0, TAU);
-      ctx.fillStyle = selected ? '#2f7bf6' : '#4a8ff8';
+      ctx.fillStyle = selected ? GLOBE_PALETTE.markerActive : GLOBE_PALETTE.marker;
       ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,.94)';
       ctx.lineWidth = 1.35;
@@ -236,7 +301,7 @@ export function createGlobeRenderer(canvas, {
 
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, TAU);
-    ctx.strokeStyle = 'rgba(255,255,255,.95)';
+    ctx.strokeStyle = GLOBE_PALETTE.rim;
     ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.restore();
@@ -256,6 +321,8 @@ export function createGlobeRenderer(canvas, {
     cssWidth = width;
     cssHeight = height;
     dpr = ratio;
+    viewCenterX = width / 2;
+    viewCenterY = height / 2;
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     draw();
@@ -272,7 +339,7 @@ export function createGlobeRenderer(canvas, {
       }
     }
     if (best) return best;
-    if (!lastProjection || Math.hypot(x - cssWidth / 2, y - cssHeight / 2) > lastRadius) return null;
+    if (!lastProjection || Math.hypot(x - viewCenterX, y - viewCenterY) > lastRadius) return null;
     const coordinate = lastProjection.invert([x, y]);
     if (!coordinate || !Number.isFinite(coordinate[0]) || !Number.isFinite(coordinate[1])) return null;
     for (const group of currentGroups) {
@@ -292,7 +359,7 @@ export function createGlobeRenderer(canvas, {
       draw();
     },
     setRotation(nextRotation) {
-      currentRotation = nextRotation.slice();
+      currentRotation = [nextRotation[0], clampGlobeTilt(nextRotation[1])];
       draw();
     },
     rotateByPixels(dx) {
@@ -301,10 +368,34 @@ export function createGlobeRenderer(canvas, {
       currentRotation = [currentRotation[0] + dx * degreesPerPixel, currentRotation[1]];
       draw();
     },
+    tiltByPixels(dy) {
+      if (!baseScale) return;
+      const degreesPerPixel = 180 / (Math.PI * baseScale * currentZoom);
+      currentRotation = [currentRotation[0], clampGlobeTilt(currentRotation[1] - dy * degreesPerPixel)];
+      draw();
+    },
     setZoom(value) {
       const nextZoom = clampGlobeZoom(value);
       if (nextZoom === currentZoom) return;
       currentZoom = nextZoom;
+      draw();
+    },
+    zoomAt(x, y, factor) {
+      const oldZoom = currentZoom;
+      const nextZoom = clampGlobeZoom(oldZoom * factor);
+      if (nextZoom === oldZoom) return;
+      const oldRadius = baseScale * oldZoom;
+      const insideGlobe = Math.hypot(x - viewCenterX, y - viewCenterY) <= oldRadius;
+      const anchorX = insideGlobe ? x : viewCenterX;
+      const anchorY = insideGlobe ? y : viewCenterY;
+      const ratio = nextZoom / oldZoom;
+      viewCenterX = anchorX - (anchorX - viewCenterX) * ratio;
+      viewCenterY = anchorY - (anchorY - viewCenterY) * ratio;
+      currentZoom = nextZoom;
+      if (currentZoom === GLOBE_MIN_ZOOM) {
+        viewCenterX = cssWidth / 2;
+        viewCenterY = cssHeight / 2;
+      }
       draw();
     },
     setActiveRegion(region) {
@@ -319,13 +410,29 @@ export function createGlobeRenderer(canvas, {
     },
     getRotation() { return currentRotation.slice(); },
     getZoom() { return currentZoom; },
+    centerView() {
+      viewCenterX = cssWidth / 2;
+      viewCenterY = cssHeight / 2;
+      draw();
+    },
     getMarkers() { return markers.map(marker => Object.assign({}, marker)); },
     getMarker(region) { return markers.find(marker => marker.region === region) || null; },
     hitTest,
+    resetView() {
+      currentRotation = globeInitialRotation(currentGroups);
+      currentZoom = GLOBE_MIN_ZOOM;
+      viewCenterX = cssWidth / 2;
+      viewCenterY = cssHeight / 2;
+      currentActiveRegion = null;
+      currentHoverRegion = null;
+      draw();
+    },
     focusRegion(region) {
       const position = markerPositions.get(region);
       if (!position) return false;
-      currentRotation = [-position[0], -position[1]];
+      currentRotation = [-position[0], clampGlobeTilt(-position[1])];
+      viewCenterX = cssWidth / 2;
+      viewCenterY = cssHeight / 2;
       currentActiveRegion = region;
       draw();
       return true;

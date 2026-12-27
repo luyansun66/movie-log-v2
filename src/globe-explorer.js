@@ -1,11 +1,11 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-114';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-115';
 import {
   createGlobeRenderer,
   globeInitialRotation,
   globeRegionRotation,
   clampGlobeZoom,
   clampGlobeTilt
-} from './globe-engine.js?v=20261226-114';
+} from './globe-engine.js?v=20261226-115';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const RESET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>';
@@ -173,6 +173,7 @@ export function openGlobeExplorer({
     labelsLayer.innerHTML = currentGroups.map(group =>
       '<span class="globe-country-label" data-globe-label-region="' + escapeHTML(group.region) + '">' +
         '<span class="globe-country-label__name">' + escapeHTML(group.label) + '</span>' +
+        '<span class="globe-country-label__dot" aria-hidden="true">·</span>' +
         '<span class="globe-country-label__count">' + group.filmCount + '</span>' +
       '</span>'
     ).join('');

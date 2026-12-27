@@ -1,9 +1,9 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-106';
-import { formatCalendarDate } from './release-date.js?v=20261226-106';
-import { localDateString } from './model.js?v=20261226-106';
-import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-106';
-import { openGlobeExplorer } from './globe-explorer.js?v=20261226-106';
-import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261226-106';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-107';
+import { formatCalendarDate } from './release-date.js?v=20261226-107';
+import { localDateString } from './model.js?v=20261226-107';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-107';
+import { openGlobeExplorer } from './globe-explorer.js?v=20261226-107';
+import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261226-107';
 import {
   availableYears,
   buildMonthGrid,
@@ -12,7 +12,7 @@ import {
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261226-106';
+} from './statistics.js?v=20261226-107';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
@@ -386,13 +386,43 @@ export function openStatsPagePanel({
     let startX = 0;
     let lastX = 0;
     let moved = false;
+    let pendingRotation = 0;
+    let rotationFrame = 0;
     let suppressClick = false;
     let suppressTimer = 0;
+
+    const flushRotation = () => {
+      if (rotationFrame) {
+        cancelAnimationFrame(rotationFrame);
+        rotationFrame = 0;
+      }
+      if (pendingRotation) {
+        const step = pendingRotation;
+        pendingRotation = 0;
+        renderer.rotateByPixels(step);
+      }
+    };
+
+    const queueRotation = step => {
+      pendingRotation += step;
+      if (rotationFrame) return;
+      rotationFrame = requestAnimationFrame(() => {
+        rotationFrame = 0;
+        if (Math.abs(pendingRotation) < 0.1) {
+          pendingRotation = 0;
+          return;
+        }
+        const rotate = pendingRotation;
+        pendingRotation = 0;
+        renderer.rotateByPixels(rotate);
+      });
+    };
 
     const finish = () => {
       if (pointerId === null) return;
       const id = pointerId;
       pointerId = null;
+      flushRotation();
       try { button.releasePointerCapture(id); } catch { /* already released */ }
       button.style.cursor = '';
       if (moved) {
@@ -406,6 +436,8 @@ export function openStatsPagePanel({
     const onPointerDown = event => {
       if (pointerId !== null) return;
       if (event.pointerType === 'mouse' && event.button !== 0) return;
+      suppressClick = false;
+      clearTimeout(suppressTimer);
       pointerId = event.pointerId;
       startX = event.clientX;
       lastX = event.clientX;
@@ -419,7 +451,7 @@ export function openStatsPagePanel({
       const dx = event.clientX - lastX;
       lastX = event.clientX;
       if (Math.abs(event.clientX - startX) > 4) moved = true;
-      if (Math.abs(dx) >= 0.1) renderer.rotateByPixels(dx);
+      if (Math.abs(dx) >= 0.1) queueRotation(dx);
     };
 
     const onPointerUp = event => {

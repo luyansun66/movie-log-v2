@@ -28,12 +28,13 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   const statsPage = await readFile(new URL('../src/stats-page.js', import.meta.url), 'utf8');
   const statsCss = await readFile(new URL('../styles/stats.css', import.meta.url), 'utf8');
   const explorer = await readFile(new URL('../src/globe-explorer.js', import.meta.url), 'utf8');
+  const engine = await readFile(new URL('../src/globe-engine.js', import.meta.url), 'utf8');
   const sw = await readFile(new URL('../sw.js', import.meta.url), 'utf8');
   assert.match(statsPage, /data-stats-globe-open/);
   assert.match(statsPage, /createGlobeRenderer\(/);
   assert.match(statsPage, /openGlobeExplorer\(/);
   assert.match(statsPage, /attachPreviewRotation\(/);
-  assert.match(statsPage, /renderer\.rotateByPixels\(dx\)/);
+  assert.match(statsPage, /renderer\.rotateByPixels\(/);
   assert.doesNotMatch(statsPage, /WORLD_MAP_PATHS|WORLD_MAP_VIEWBOX/);
   assert.match(statsCss, /\.globe-overlay \{[^}]*position:\s*fixed/);
   assert.match(statsCss, /\.stats-globe-preview \{[^}]*touch-action:\s*pan-y/);
@@ -41,6 +42,11 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(statsCss, /\.globe-label\[hidden\]/);
   assert.match(explorer, /data-globe-canvas/);
   assert.match(explorer, /addEventListener\('wheel'/);
+  assert.match(engine, /mesh\(/);
+  assert.doesNotMatch(engine, /geoGraticule10/);
+  assert.match(statsPage, /requestAnimationFrame/);
+  assert.match(explorer, /requestAnimationFrame/);
+  assert.match(explorer, /cancelAnimationFrame/);
   assert.match(sw, /\.\/src\/globe-deps\.js\?v=/);
   assert.match(sw, /\.\/src\/globe-engine\.js\?v=/);
   assert.match(sw, /\.\/src\/globe-explorer\.js\?v=/);

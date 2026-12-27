@@ -1,5 +1,5 @@
-import { escapeHTML } from './dom.js?v=20261226-106';
-import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261226-106';
+import { escapeHTML } from './dom.js?v=20261226-107';
+import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261226-107';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 
@@ -67,6 +67,8 @@ export function openGlobeExplorer({
   const pointers = new Map();
   let pinch = null;
   let drag = null;
+  let pendingRotation = 0;
+  let rotationFrame = 0;
   let gestureMoved = false;
   let gesturePinched = false;
   let activeRegion = null;
@@ -125,6 +127,35 @@ export function openGlobeExplorer({
 
   const clearHover = () => setHover(null);
 
+  const flushRotation = () => {
+    if (rotationFrame) {
+      cancelAnimationFrame(rotationFrame);
+      rotationFrame = 0;
+    }
+    if (pendingRotation) {
+      const step = pendingRotation;
+      pendingRotation = 0;
+      renderer.rotateByPixels(step);
+      updateLabel();
+    }
+  };
+
+  const queueRotation = step => {
+    pendingRotation += step;
+    if (rotationFrame) return;
+    rotationFrame = requestAnimationFrame(() => {
+      rotationFrame = 0;
+      if (Math.abs(pendingRotation) < 0.1) {
+        pendingRotation = 0;
+        return;
+      }
+      const rotate = pendingRotation;
+      pendingRotation = 0;
+      renderer.rotateByPixels(rotate);
+      updateLabel();
+    });
+  };
+
   const finishGesture = () => {
     drag = null;
     pinch = null;
@@ -176,12 +207,12 @@ export function openGlobeExplorer({
     drag.lastX = event.clientX;
     if (Math.abs(dx) < 0.1) return;
     if (Math.abs(dx) > 2) gestureMoved = true;
-    renderer.rotateByPixels(dx);
-    updateLabel();
+    queueRotation(dx);
   };
 
   const releasePointer = event => {
     if (!pointers.has(event.pointerId)) return;
+    flushRotation();
     pointers.delete(event.pointerId);
     try { canvas.releasePointerCapture(event.pointerId); } catch { /* already released */ }
     if (pointers.size === 1) {
@@ -235,6 +266,11 @@ export function openGlobeExplorer({
   const close = () => {
     if (closed) return;
     closed = true;
+    if (rotationFrame) {
+      cancelAnimationFrame(rotationFrame);
+      rotationFrame = 0;
+    }
+    pendingRotation = 0;
     renderer.destroy();
     canvas.removeEventListener('pointerdown', onPointerDown);
     canvas.removeEventListener('pointermove', onPointerMove);

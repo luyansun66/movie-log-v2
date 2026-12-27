@@ -2,12 +2,12 @@ import {
   geoOrthographic,
   geoPath,
   geoCentroid,
-  geoGraticule10,
   geoContains,
   feature,
+  mesh,
   WORLD_TOPOLOGY,
   NUMERIC_TO_ALPHA2
-} from './globe-deps.js?v=20261226-106';
+} from './globe-deps.js?v=20261226-107';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -23,8 +23,12 @@ const countryFeatures = feature(WORLD_TOPOLOGY, WORLD_TOPOLOGY.objects.countries
     properties: Object.assign({}, source.properties || {}, { alpha2, region })
   });
 });
-const countryCollection = { type: 'FeatureCollection', features: countryFeatures };
 const landFeature = feature(WORLD_TOPOLOGY, WORLD_TOPOLOGY.objects.land).features[0];
+const borderMesh = mesh(
+  WORLD_TOPOLOGY,
+  WORLD_TOPOLOGY.objects.countries,
+  (a, b) => a !== b
+);
 
 const featuresByRegion = new Map();
 const markerPositions = new Map();
@@ -156,36 +160,30 @@ export function createGlobeRenderer(canvas, {
     ctx.clip();
 
     ctx.beginPath();
-    path(geoGraticule10());
-    ctx.strokeStyle = 'rgba(255,255,255,.32)';
-    ctx.lineWidth = 0.7;
-    ctx.stroke();
-
-    ctx.beginPath();
     path(landFeature);
     ctx.fillStyle = '#dfe7f0';
     ctx.fill();
 
-    ctx.beginPath();
-    path(countryCollection);
-    ctx.strokeStyle = 'rgba(255,255,255,.78)';
-    ctx.lineWidth = 0.6;
-    ctx.stroke();
-
+    const featuresByLevel = [[], [], []];
     for (const country of countryFeatures) {
       const group = groupByRegion.get(country.properties.region);
       if (!group) continue;
-      const level = globeLevel(group.filmCount);
-      ctx.beginPath();
-      path(country);
-      ctx.fillStyle = level >= 3 ? 'rgba(47,123,246,.74)'
-        : level === 2 ? 'rgba(47,123,246,.52)'
-          : 'rgba(47,123,246,.34)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.9)';
-      ctx.lineWidth = 0.7;
-      ctx.stroke();
+      featuresByLevel[globeLevel(group.filmCount) - 1].push(country);
     }
+    const visitedFills = ['rgba(47,123,246,.34)', 'rgba(47,123,246,.52)', 'rgba(47,123,246,.74)'];
+    for (let index = 0; index < featuresByLevel.length; index++) {
+      if (!featuresByLevel[index].length) continue;
+      ctx.beginPath();
+      path({ type: 'FeatureCollection', features: featuresByLevel[index] });
+      ctx.fillStyle = visitedFills[index];
+      ctx.fill();
+    }
+
+    ctx.beginPath();
+    path(borderMesh);
+    ctx.strokeStyle = 'rgba(255,255,255,.82)';
+    ctx.lineWidth = 0.65;
+    ctx.stroke();
 
     const highlightedRegion = currentHoverRegion || currentActiveRegion;
     if (highlightedRegion) {

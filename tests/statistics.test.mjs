@@ -127,4 +127,7 @@ test('statistics page is wired to an icon-only history entry and cached with the
   assert.match(statsPage, /data-stats-map-scope="all"/);
   assert.match(statsPage, /data-stats-view="year"/);
   assert.match(statsPage, /data-stats-month="/);
+  assert.match(statsPage, /decade\.decade \+ 's/);
+  assert.match(statsPage, /stats-age__chart-head/);
+  assert.match(statsPage, /片龄 = 观看年份 − 上映年份/);
 });

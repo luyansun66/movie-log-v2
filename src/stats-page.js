@@ -1,7 +1,7 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-96';
-import { formatCalendarDate } from './release-date.js?v=20261226-96';
-import { localDateString } from './model.js?v=20261226-96';
-import { COUNTRY_ALIASES, COUNTRY_LABELS, WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX } from './world-map-data.js?v=20261226-96';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-97';
+import { formatCalendarDate } from './release-date.js?v=20261226-97';
+import { localDateString } from './model.js?v=20261226-97';
+import { COUNTRY_ALIASES, COUNTRY_LABELS, WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX } from './world-map-data.js?v=20261226-97';
 import {
   availableYears,
   buildMonthGrid,
@@ -10,7 +10,7 @@ import {
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261226-96';
+} from './statistics.js?v=20261226-97';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
@@ -294,7 +294,7 @@ export function openStatsPagePanel({
       const height = decade.count ? Math.max(6, Math.round(decade.count / maxCount * 100)) : 0;
       return '<span class="stats-age__decade" title="' + decade.decade + '年代 · ' + decade.count + ' 场">' +
         '<span class="stats-age__bar" style="height:' + height + '%"></span>' +
-        '<span class="stats-age__decade-label">' + decade.decade + '</span>' +
+        '<span class="stats-age__decade-label">' + decade.decade + 's</span>' +
       '</span>';
     }).join('');
     const oldest = age.oldest;
@@ -312,7 +312,9 @@ export function openStatsPagePanel({
             '<strong>' + escapeHTML(oldest.film.title) + '</strong><span>' + oldest.releaseYear + ' 年</span></span>' +
         '</button>' +
       '</div>' +
-      '<div class="stats-age__decades" role="img" aria-label="电影上映年代分布">' + decades + '</div>' +
+      '<div class="stats-age__chart-head"><span>上映年代分布</span><span>每 10 年一组 · 柱高为场次</span></div>' +
+      '<div class="stats-age__decades" role="img" aria-label="电影上映年代分布，每 10 年一组">' + decades + '</div>' +
+      '<p class="stats-age__note">片龄 = 观看年份 − 上映年份；重看按每次观影记录计算。</p>' +
     '</section>';
   };
 

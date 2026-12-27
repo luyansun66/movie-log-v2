@@ -1,5 +1,5 @@
-import { localDateString, normalizeViewing } from './model.js?v=20261226-96';
-import { mountGlassButton } from './liquid-glass-button.js?v=20261226-96';
+import { localDateString, normalizeViewing } from './model.js?v=20261226-97';
+import { mountGlassButton } from './liquid-glass-button.js?v=20261226-97';
 
 export function newViewingFormMarkup() {
   const date = localDateString();

@@ -1,11 +1,11 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-109';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-110';
 import {
   createGlobeRenderer,
   globeInitialRotation,
   globeRegionRotation,
   clampGlobeZoom,
   clampGlobeTilt
-} from './globe-engine.js?v=20261226-109';
+} from './globe-engine.js?v=20261226-110';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const RESET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>';
@@ -403,10 +403,13 @@ export function openGlobeExplorer({
       gesturePinched = true;
       clearHover();
       const points = [...pointers.values()];
+      const midY = (points[0].y + points[1].y) / 2;
       pinch = {
         distance: Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y),
         zoom: renderer.getZoom(),
-        lastMidY: (points[0].y + points[1].y) / 2
+        startMidY: midY,
+        lastMidY: midY,
+        mode: null
       };
     }
   };
@@ -425,13 +428,24 @@ export function openGlobeExplorer({
       const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
       const midX = (points[0].x + points[1].x) / 2;
       const midY = (points[0].y + points[1].y) / 2;
-      const deltaY = midY - pinch.lastMidY;
-      pinch.lastMidY = midY;
       const rect = canvas.getBoundingClientRect();
-      const targetZoom = pinch.distance > 0
-        ? clampGlobeZoom(pinch.zoom * distance / pinch.distance)
-        : renderer.getZoom();
-      queuePinch(deltaY, targetZoom, midX - rect.left, midY - rect.top);
+      if (!pinch.mode) {
+        const distanceDelta = distance - pinch.distance;
+        const verticalDelta = midY - pinch.startMidY;
+        if (Math.max(Math.abs(distanceDelta), Math.abs(verticalDelta)) < 6) return;
+        pinch.mode = Math.abs(distanceDelta) > Math.abs(verticalDelta) * 1.15 ? 'zoom' : 'tilt';
+        pinch.lastMidY = pinch.startMidY;
+      }
+      if (pinch.mode === 'tilt') {
+        const deltaY = midY - pinch.lastMidY;
+        pinch.lastMidY = midY;
+        queuePinch(deltaY, renderer.getZoom(), midX - rect.left, midY - rect.top);
+      } else {
+        const targetZoom = pinch.distance > 0
+          ? clampGlobeZoom(pinch.zoom * distance / pinch.distance)
+          : renderer.getZoom();
+        queuePinch(0, targetZoom, midX - rect.left, midY - rect.top);
+      }
       return;
     }
     if (!drag || drag.id !== event.pointerId) return;

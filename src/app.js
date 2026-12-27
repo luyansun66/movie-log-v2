@@ -1,12 +1,12 @@
-import { createArchiveStore } from './store.js?v=20261226-109';
-import { orderedFilms } from './model.js?v=20261226-109';
-import { createNavigation, createNavigationState } from './navigation.js?v=20261226-109';
-import { renderPosterWall } from './poster-wall.js?v=20261226-109';
-import { renderViewingCards } from './viewing-cards.js?v=20261226-109';
-import { openFilmDetail } from './detail.js?v=20261226-109';
-import { renderAddMovies } from './add-movies.js?v=20261226-109';
-import { homeScreenMarkup } from './home-screen.js?v=20261226-109';
-import { openLibrarySearchPanel } from './library-search.js?v=20261226-109';
+import { createArchiveStore } from './store.js?v=20261226-110';
+import { orderedFilms } from './model.js?v=20261226-110';
+import { createNavigation, createNavigationState } from './navigation.js?v=20261226-110';
+import { renderPosterWall } from './poster-wall.js?v=20261226-110';
+import { renderViewingCards } from './viewing-cards.js?v=20261226-110';
+import { openFilmDetail } from './detail.js?v=20261226-110';
+import { renderAddMovies } from './add-movies.js?v=20261226-110';
+import { homeScreenMarkup } from './home-screen.js?v=20261226-110';
+import { openLibrarySearchPanel } from './library-search.js?v=20261226-110';
 
 const store = createArchiveStore();
 const appShell = document.querySelector('#app');
@@ -83,7 +83,7 @@ async function openStatsPage() {
   statsPageOpening = true;
   try {
     const [{ openStatsPagePanel }, { films, viewings }] = await Promise.all([
-      import('./stats-page.js?v=20261226-109'),
+      import('./stats-page.js?v=20261226-110'),
       loadLibraryData()
     ]);
     if (statsPage?.isOpen()) return;
@@ -246,5 +246,5 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       location.reload();
     });
   }
-  navigator.serviceWorker.register('./sw.js?v=20261226-109', { scope: './' }).catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=20261226-110', { scope: './' }).catch(() => {});
 }

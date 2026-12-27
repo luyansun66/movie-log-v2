@@ -1,7 +1,7 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-99';
-import { formatCalendarDate } from './release-date.js?v=20261226-99';
-import { localDateString } from './model.js?v=20261226-99';
-import { COUNTRY_ALIASES, COUNTRY_LABELS, WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX } from './world-map-data.js?v=20261226-99';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-100';
+import { formatCalendarDate } from './release-date.js?v=20261226-100';
+import { localDateString } from './model.js?v=20261226-100';
+import { COUNTRY_ALIASES, COUNTRY_LABELS, WORLD_MAP_PATHS, WORLD_MAP_VIEWBOX } from './world-map-data.js?v=20261226-100';
 import {
   availableYears,
   buildMonthGrid,
@@ -11,7 +11,7 @@ import {
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261226-99';
+} from './statistics.js?v=20261226-100';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
@@ -187,7 +187,15 @@ export function openStatsPagePanel({
       .forEach(element => element.classList.add('is-selected'));
   };
 
-  const renderControls = (years) => {
+  const renderViewToggle = () => {
+    const monthView = state.view === 'month';
+    return '<div class="stats-view-toggle" role="group" aria-label="日历视图">' +
+      '<button class="stats-view-toggle__button" type="button" data-stats-view="month" aria-pressed="' + String(monthView) + '">月</button>' +
+      '<button class="stats-view-toggle__button" type="button" data-stats-view="year" aria-pressed="' + String(!monthView) + '">年</button>' +
+    '</div>';
+  };
+
+  const renderPeriodControls = (years) => {
     const monthView = state.view === 'month';
     const maxMonth = state.year === currentYear ? currentMonth : 12;
     const monthOptions = Array.from({ length: maxMonth }, (_, index) => index + 1);
@@ -196,12 +204,7 @@ export function openStatsPagePanel({
     const maxIndex = currentYear * 12 + currentMonth - 1;
     const canPrev = monthView ? periodIndex > minIndex : state.year > years[years.length - 1];
     const canNext = monthView ? periodIndex < maxIndex : state.year < currentYear;
-    return '<div class="stats-controls">' +
-      '<div class="stats-view-toggle" role="group" aria-label="日历视图">' +
-        '<button class="stats-view-toggle__button" type="button" data-stats-view="month" aria-pressed="' + String(monthView) + '">月</button>' +
-        '<button class="stats-view-toggle__button" type="button" data-stats-view="year" aria-pressed="' + String(!monthView) + '">年</button>' +
-      '</div>' +
-      '<div class="stats-period" role="group" aria-label="选择统计时间">' +
+    return '<div class="stats-period" role="group" aria-label="选择日历时间">' +
         '<button class="stats-period__arrow" type="button" data-stats-prev aria-label="' + (monthView ? '上一月' : '上一年') + '"' + (canPrev ? '' : ' disabled') + '>' + CHEVRON_LEFT + '</button>' +
         '<label class="stats-select"><span class="stats-select__label">年份</span>' +
           '<select class="stats-select__control" data-stats-year-select aria-label="年份">' +
@@ -212,7 +215,6 @@ export function openStatsPagePanel({
             monthOptions.map(month => '<option value="' + month + '"' + (month === state.month ? ' selected' : '') + '>' + month + '月</option>').join('') +
           '</select></label>' : '') +
         '<button class="stats-period__arrow" type="button" data-stats-next aria-label="' + (monthView ? '下一月' : '下一年') + '"' + (canNext ? '' : ' disabled') + '>' + CHEVRON_RIGHT + '</button>' +
-      '</div>' +
     '</div>';
   };
 
@@ -277,13 +279,15 @@ export function openStatsPagePanel({
 
   const renderCalendar = (summary, byDate, years) => {
     const periodLabel = state.view === 'year' ? state.year + '年' : state.month + '月';
+    const periodSummary = periodLabel + ' · ' + summary.viewingCount + ' 场 · ' + summary.dayCount + ' 天';
     return '<section class="stats-card stats-calendar" aria-labelledby="stats-calendar-title">' +
       '<header class="stats-card__head stats-calendar__head">' +
         '<h2 id="stats-calendar-title">观影日历</h2>' +
-        '<span class="stats-calendar__summary">' + periodLabel + ' · ' + summary.viewingCount + ' 场 · ' + summary.dayCount + ' 天</span>' +
+        renderViewToggle() +
       '</header>' +
-      renderControls(years) +
+      '<div class="stats-calendar__nav">' + renderPeriodControls(years) + '</div>' +
       (state.view === 'year' ? renderYearCalendar(state.year, byDate) : renderMonthCalendar(state.year, state.month, byDate)) +
+      '<p class="stats-calendar__summary">' + periodSummary + '</p>' +
     '</section>';
   };
 

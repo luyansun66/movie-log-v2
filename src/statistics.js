@@ -1,4 +1,4 @@
-import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-99';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261226-100';
 
 export const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
 

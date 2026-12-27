@@ -127,6 +127,7 @@ test('statistics page is wired to an icon-only history entry and cached with the
   assert.match(statsCss, /\.stats-back \{[^}]*width:\s*40px;[^}]*height:\s*40px/);
   assert.match(statsCss, /\.stats-view-toggle \{[^}]*padding:\s*2px/);
   assert.match(statsCss, /\.stats-view-toggle__button \{[^}]*min-width:\s*42px;[^}]*min-height:\s*32px/);
+  assert.match(statsCss, /\.stats-calendar__head \{[^}]*margin-bottom:\s*20px/);
   assert.match(app, /onStats:\s*\(\)\s*=>\s*openStatsPage\(\)/);
   assert.match(app, /import\('\.\/stats-page\.js\?v=/);
   assert.match(html, /styles\/stats\.css\?v=/);

@@ -6,8 +6,8 @@
 .stats-back svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .stats-title { margin: 0; text-align: center; font-size: 1.06rem; font-weight: 680; letter-spacing: -.025em; }
 .stats-content { display: grid; gap: 14px; }
-.stats-view-toggle { display: inline-flex; padding: 3px; border-radius: 999px; background: rgba(17,24,39,.055); }
-.stats-view-toggle__button { min-width: 48px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: .82rem; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.stats-view-toggle { display: inline-flex; padding: 2px; border-radius: 999px; background: rgba(17,24,39,.055); }
+.stats-view-toggle__button { min-width: 42px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: .78rem; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .stats-view-toggle__button[aria-pressed="true"] { background: #fff; color: var(--ink); font-weight: 650; box-shadow: 0 1px 4px rgba(15,23,42,.08); }
 .stats-period { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .stats-period__arrow { display: grid; width: 36px; height: 36px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
@@ -50,7 +50,6 @@
 .stats-calendar__summary { margin: 10px 0 0; color: var(--muted); font-size: .72rem; line-height: 1.4; text-align: center; }
 .stats-calendar .stats-period__arrow { width: 32px; height: 32px; }
 .stats-calendar .stats-select__control { min-height: 34px; padding: 0 20px 0 7px; font-size: .82rem; }
-.stats-calendar .stats-view-toggle__button { min-height: 34px; }
 
 .stats-year { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; }
 .stats-year-month { display: grid; min-width: 0; gap: 5px; padding: 0; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }

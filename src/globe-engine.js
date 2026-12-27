@@ -7,8 +7,8 @@ import {
   mesh,
   WORLD_TOPOLOGY,
   NUMERIC_TO_ALPHA2
-} from './globe-deps.js?v=20261226-113';
-import { FALLBACK_COUNTRY_CENTROIDS } from './globe-fallback-centroids.js?v=20261226-113';
+} from './globe-deps.js?v=20261226-114';
+import { FALLBACK_COUNTRY_CENTROIDS } from './globe-fallback-centroids.js?v=20261226-114';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -270,30 +270,55 @@ export function createGlobeRenderer(canvas, {
       if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) continue;
       const selected = group.region === currentHoverRegion || group.region === currentActiveRegion;
       const markerRadius = baseMarkerRadius * (selected ? 1.24 : 1);
-      const glowRadius = markerRadius * (selected ? 4 : 3.3);
-      const glow = ctx.createRadialGradient(point[0], point[1], 0, point[0], point[1], glowRadius);
+      const pinHeight = markerRadius * 2.55;
+      const headX = point[0];
+      const headY = point[1] - pinHeight + markerRadius;
+      const topY = point[1] - pinHeight;
+      const glowRadius = markerRadius * (selected ? 4.8 : 4.1);
+      const glow = ctx.createRadialGradient(headX, headY, 0, headX, headY, glowRadius);
       glow.addColorStop(0, selected ? GLOBE_PALETTE.glowActive : GLOBE_PALETTE.glow);
       glow.addColorStop(0.36, selected ? GLOBE_PALETTE.glowActiveMid : GLOBE_PALETTE.glowMid);
       glow.addColorStop(1, 'rgba(47,123,246,0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(point[0], point[1], glowRadius, 0, TAU);
+      ctx.arc(headX, headY, glowRadius, 0, TAU);
       ctx.fill();
 
+      const pinGradient = ctx.createLinearGradient(headX, topY, headX, point[1]);
+      pinGradient.addColorStop(0, selected ? '#a9d2ff' : '#8ec1ff');
+      pinGradient.addColorStop(1, selected ? GLOBE_PALETTE.markerActive : GLOBE_PALETTE.marker);
+      const pinStart = Math.PI * 0.72;
+      const pinEnd = Math.PI * 2.28;
       ctx.beginPath();
-      ctx.arc(point[0], point[1], markerRadius, 0, TAU);
-      ctx.fillStyle = selected ? GLOBE_PALETTE.markerActive : GLOBE_PALETTE.marker;
+      ctx.moveTo(point[0], point[1]);
+      ctx.lineTo(headX + Math.cos(pinStart) * markerRadius, headY + Math.sin(pinStart) * markerRadius);
+      ctx.arc(headX, headY, markerRadius, pinStart, pinEnd, false);
+      ctx.closePath();
+      ctx.fillStyle = pinGradient;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.94)';
+      ctx.strokeStyle = 'rgba(255,255,255,.96)';
       ctx.lineWidth = 1.35;
       ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(headX, headY, markerRadius * 0.46, 0, TAU);
+      ctx.fillStyle = 'rgba(255,255,255,.96)';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(headX, headY, markerRadius * 0.18, 0, TAU);
+      ctx.fillStyle = selected ? GLOBE_PALETTE.markerActive : GLOBE_PALETTE.marker;
+      ctx.fill();
 
       markers.push({
         region: group.region,
         group,
         x: point[0],
         y: point[1],
-        radius: markerRadius
+        headX,
+        headY,
+        topY,
+        radius: markerRadius,
+        pinHeight
       });
     }
 
@@ -332,7 +357,7 @@ export function createGlobeRenderer(canvas, {
     let best = null;
     let bestDistance = Infinity;
     for (const marker of markers) {
-      const distance = Math.hypot(x - marker.x, y - marker.y);
+      const distance = Math.hypot(x - marker.headX, y - marker.headY);
       if (distance <= Math.max(22, marker.radius * 4) && distance < bestDistance) {
         best = marker.group;
         bestDistance = distance;

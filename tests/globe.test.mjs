@@ -69,12 +69,15 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(statsCss, /\.globe-overlay \{[^}]*position:\s*fixed/);
   assert.match(statsCss, /\.stats-globe-preview \{[^}]*touch-action:\s*pan-y/);
   assert.match(statsCss, /\.globe-canvas \{[^}]*touch-action:\s*pan-y/);
-  assert.match(statsCss, /\.globe-label\[hidden\]/);
+  assert.match(statsCss, /\.globe-country-label\[hidden\]/);
   assert.match(explorer, /data-globe-canvas/);
   assert.match(explorer, /addEventListener\('wheel'/);
   assert.match(explorer, /data-globe-year/);
   assert.match(explorer, /data-globe-reset/);
   assert.match(explorer, /data-globe-films/);
+  assert.match(explorer, /globe-country-labels/);
+  assert.match(explorer, /globe-country-label__count/);
+  assert.doesNotMatch(explorer, /class="globe-label"/);
   assert.doesNotMatch(explorer, /方向键也可调整/);
   assert.match(explorer, /tiltByPixels/);
   assert.match(explorer, /zoomAt/);
@@ -85,6 +88,8 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(statsCss, /\.globe-stage \{[^}]*margin:\s*10px auto 20px/);
   assert.match(statsCss, /\.globe-scope-row \{[^}]*justify-content:\s*flex-end/);
   assert.match(engine, /mesh\(/);
+  assert.match(engine, /pinHeight/);
+  assert.match(engine, /headX/);
   assert.doesNotMatch(engine, /geoGraticule10/);
   assert.match(statsPage, /requestAnimationFrame/);
   assert.match(explorer, /requestAnimationFrame/);

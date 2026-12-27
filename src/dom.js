@@ -1,4 +1,4 @@
-import { posterObjectPosition } from './poster.js?v=20261226-115';
+import { posterObjectPosition } from './poster.js?v=20261226-116';
 
 export function escapeHTML(value = '') {
   return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);

@@ -80,14 +80,16 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(explorer, /globe-country-label__dot/);
   assert.doesNotMatch(explorer, /class="globe-label"/);
   assert.doesNotMatch(explorer, /方向键也可调整/);
-  assert.match(explorer, /tiltByPixels/);
+  assert.doesNotMatch(explorer, /双指拖动倾斜/);
   assert.match(explorer, /zoomAt/);
   assert.match(explorer, /onTouchStart/);
   assert.match(explorer, /is-globe-gesturing/);
-  assert.match(explorer, /pinch\.mode/);
+  assert.match(explorer, /data-globe-tilt-slider/);
+  assert.match(explorer, /onTiltInput/);
   assert.match(statsCss, /is-globe-gesturing/);
   assert.match(statsCss, /backdrop-filter:\s*blur\(/);
   assert.match(statsCss, /\.globe-stage \{[^}]*margin:\s*10px auto 20px/);
+  assert.match(statsCss, /\.globe-tilt__slider/);
   assert.match(statsCss, /\.globe-scope-row \{[^}]*justify-content:\s*flex-end/);
   assert.match(engine, /mesh\(/);
   assert.match(engine, /pinHeight/);

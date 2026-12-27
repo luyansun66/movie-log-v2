@@ -1,11 +1,11 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-115';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-116';
 import {
   createGlobeRenderer,
   globeInitialRotation,
   globeRegionRotation,
   clampGlobeZoom,
   clampGlobeTilt
-} from './globe-engine.js?v=20261226-115';
+} from './globe-engine.js?v=20261226-116';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const RESET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>';
@@ -70,11 +70,17 @@ export function openGlobeExplorer({
           '</label>' +
         '</div>' +
         '<div class="globe-stage" data-globe-stage>' +
-          '<canvas class="globe-canvas" data-globe-canvas tabindex="0" role="img" aria-label="世界球体地图。左右拖动旋转，双指拖动倾斜，双指或滚轮缩放；也可用方向键旋转和倾斜，加减号缩放，Home 重置视角。"></canvas>' +
+          '<canvas class="globe-canvas" data-globe-canvas tabindex="0" role="img" aria-label="世界球体地图。左右拖动旋转，双指或滚轮缩放；也可用方向键旋转和倾斜，加减号缩放，Home 重置视角；倾斜角度可用下方滑杆调整。"></canvas>' +
           '<div class="globe-country-labels" data-globe-country-labels aria-hidden="true"></div>' +
         '</div>' +
         '<p class="globe-summary" id="globe-summary" data-globe-summary>' + escapeHTML(currentSummary) + '</p>' +
-        '<p class="globe-hint">左右拖动旋转 · 双指拖动倾斜 · 双指或滚轮缩放</p>' +
+        '<p class="globe-hint">左右拖动旋转 · 双指或滚轮缩放</p>' +
+        '<label class="globe-tilt" data-globe-tilt>' +
+          '<span class="globe-tilt__label">视角倾斜</span>' +
+          '<span class="globe-tilt__end">下俯</span>' +
+          '<input class="globe-tilt__slider" type="range" min="-80" max="80" step="1" value="0" data-globe-tilt-slider aria-label="视角倾斜：向左下俯，向右上仰">' +
+          '<span class="globe-tilt__end">上仰</span>' +
+        '</label>' +
         '<div class="globe-legend" aria-label="地图颜色图例">' +
           '<span class="globe-legend__label">电影数量</span>' +
           '<span class="globe-legend__item"><i class="globe-legend__swatch globe-legend__swatch--1"></i>1 部</span>' +
@@ -101,6 +107,7 @@ export function openGlobeExplorer({
   const labelsLayer = overlay.querySelector('[data-globe-country-labels]');
   const summaryEl = overlay.querySelector('[data-globe-summary]');
   const yearSelect = overlay.querySelector('[data-globe-year]');
+  const tiltSlider = overlay.querySelector('[data-globe-tilt-slider]');
   const rowsEl = overlay.querySelector('[data-globe-country-rows]');
   const emptyEl = overlay.querySelector('[data-globe-empty]');
   const unmappedEl = overlay.querySelector('[data-globe-unmapped]');
@@ -233,6 +240,8 @@ export function openGlobeExplorer({
     for (const [region, element] of labelElements) {
       if (!used.has(region)) element.hidden = true;
     }
+    const tiltValue = Math.round(-renderer.getRotation()[1]);
+    if (Number(tiltSlider.value) !== tiltValue) tiltSlider.value = String(tiltValue);
   };
 
   const setHover = region => {
@@ -310,16 +319,14 @@ export function openGlobeExplorer({
     if (!pendingPinch) return;
     const pending = pendingPinch;
     pendingPinch = null;
-    if (Math.abs(pending.tilt) >= 0.1) renderer.tiltByPixels(pending.tilt);
     const zoom = pending.zoom;
     const factor = zoom / renderer.getZoom();
     if (Math.abs(factor - 1) > 0.0001) renderer.zoomAt(pending.anchorX, pending.anchorY, factor);
     updateCountryLabels();
   };
 
-  const queuePinch = (tilt, zoom, anchorX, anchorY) => {
-    if (!pendingPinch) pendingPinch = { tilt: 0, zoom: renderer.getZoom(), anchorX, anchorY };
-    pendingPinch.tilt += tilt;
+  const queuePinch = (zoom, anchorX, anchorY) => {
+    if (!pendingPinch) pendingPinch = { zoom: renderer.getZoom(), anchorX, anchorY };
     pendingPinch.zoom = zoom;
     pendingPinch.anchorX = anchorX;
     pendingPinch.anchorY = anchorY;
@@ -445,13 +452,9 @@ export function openGlobeExplorer({
       gesturePinched = true;
       clearHover();
       const points = [...pointers.values()];
-      const midY = (points[0].y + points[1].y) / 2;
       pinch = {
         distance: Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y),
-        zoom: renderer.getZoom(),
-        startMidY: midY,
-        lastMidY: midY,
-        mode: null
+        zoom: renderer.getZoom()
       };
     }
   };
@@ -471,23 +474,10 @@ export function openGlobeExplorer({
       const midX = (points[0].x + points[1].x) / 2;
       const midY = (points[0].y + points[1].y) / 2;
       const rect = canvas.getBoundingClientRect();
-      if (!pinch.mode) {
-        const distanceDelta = distance - pinch.distance;
-        const verticalDelta = midY - pinch.startMidY;
-        if (Math.max(Math.abs(distanceDelta), Math.abs(verticalDelta)) < 6) return;
-        pinch.mode = Math.abs(distanceDelta) > Math.abs(verticalDelta) * 1.15 ? 'zoom' : 'tilt';
-        pinch.lastMidY = pinch.startMidY;
-      }
-      if (pinch.mode === 'tilt') {
-        const deltaY = midY - pinch.lastMidY;
-        pinch.lastMidY = midY;
-        queuePinch(deltaY, renderer.getZoom(), midX - rect.left, midY - rect.top);
-      } else {
-        const targetZoom = pinch.distance > 0
-          ? clampGlobeZoom(pinch.zoom * distance / pinch.distance)
-          : renderer.getZoom();
-        queuePinch(0, targetZoom, midX - rect.left, midY - rect.top);
-      }
+      const targetZoom = pinch.distance > 0
+        ? clampGlobeZoom(pinch.zoom * distance / pinch.distance)
+        : renderer.getZoom();
+      queuePinch(targetZoom, midX - rect.left, midY - rect.top);
       return;
     }
     if (!drag || drag.id !== event.pointerId) return;
@@ -611,6 +601,15 @@ export function openGlobeExplorer({
     }
   };
 
+  const onTiltInput = event => {
+    if (!event.target.matches('[data-globe-tilt-slider]')) return;
+    stopInertia();
+    stopViewAnimation();
+    const rotation = renderer.getRotation();
+    renderer.setRotation([rotation[0], -Number(event.target.value)]);
+    updateCountryLabels();
+  };
+
   const onYearSelectChange = event => {
     if (!event.target.matches('[data-globe-year]')) return;
     const nextYear = event.target.value;
@@ -709,6 +708,7 @@ export function openGlobeExplorer({
     canvas.removeEventListener('touchend', onTouchEnd);
     canvas.removeEventListener('touchcancel', onTouchEnd);
     overlay.removeEventListener('change', onYearSelectChange);
+    overlay.removeEventListener('input', onTiltInput);
     overlay.removeEventListener('click', onOverlayClick);
     overlay.removeEventListener('keydown', onKeyDown);
     overlay.remove();
@@ -748,6 +748,7 @@ export function openGlobeExplorer({
   canvas.addEventListener('touchend', onTouchEnd, { passive: true });
   canvas.addEventListener('touchcancel', onTouchEnd, { passive: true });
   overlay.addEventListener('change', onYearSelectChange);
+  overlay.addEventListener('input', onTiltInput);
   overlay.addEventListener('click', onOverlayClick);
   overlay.addEventListener('keydown', onKeyDown);
 

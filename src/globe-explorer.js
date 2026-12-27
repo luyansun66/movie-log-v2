@@ -1,11 +1,11 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-116';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-117';
 import {
   createGlobeRenderer,
   globeInitialRotation,
   globeRegionRotation,
   clampGlobeZoom,
   clampGlobeTilt
-} from './globe-engine.js?v=20261226-116';
+} from './globe-engine.js?v=20261226-117';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const RESET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>';
@@ -81,13 +81,6 @@ export function openGlobeExplorer({
           '<input class="globe-tilt__slider" type="range" min="-80" max="80" step="1" value="0" data-globe-tilt-slider aria-label="视角倾斜：向左下俯，向右上仰">' +
           '<span class="globe-tilt__end">上仰</span>' +
         '</label>' +
-        '<div class="globe-legend" aria-label="地图颜色图例">' +
-          '<span class="globe-legend__label">电影数量</span>' +
-          '<span class="globe-legend__item"><i class="globe-legend__swatch globe-legend__swatch--1"></i>1 部</span>' +
-          '<span class="globe-legend__item"><i class="globe-legend__swatch globe-legend__swatch--2"></i>2–3 部</span>' +
-          '<span class="globe-legend__item"><i class="globe-legend__swatch globe-legend__swatch--3"></i>4 部及以上</span>' +
-          '<span class="globe-legend__note">颜色越深，电影越多 · 小国以定位针标示</span>' +
-        '</div>' +
         '<section class="globe-films" data-globe-films aria-live="polite" hidden></section>' +
         '<section class="globe-countries" aria-labelledby="globe-countries-title">' +
           '<h2 id="globe-countries-title">电影来自的国家 / 地区</h2>' +

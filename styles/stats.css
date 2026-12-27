@@ -109,7 +109,7 @@
 .globe-title { margin: 0; text-align: center; font-size: 1.04rem; font-weight: 680; letter-spacing: -.02em; }
 .globe-topbar__spacer { width: 40px; height: 40px; }
 .globe-content { display: grid; gap: 12px; }
-.globe-scope-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; }
+.globe-scope-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; }
 .globe-scope { flex: none; }
 .globe-scope .stats-select__control { min-height: 34px; font-size: .8rem; }
 .globe-summary { margin: 0; color: var(--muted); font-size: .82rem; text-align: center; }

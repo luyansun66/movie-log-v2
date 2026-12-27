@@ -1,5 +1,5 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-118';
-import { formatCalendarDate } from './release-date.js?v=20261226-118';
+import { escapeHTML, filmPoster } from './dom.js?v=20261226-119';
+import { formatCalendarDate } from './release-date.js?v=20261226-119';
 
 const EMPTY_FILTERS = { year: '', genre: '', rating: '', place: '' };
 

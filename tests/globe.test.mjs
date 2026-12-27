@@ -74,7 +74,14 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(explorer, /addEventListener\('wheel'/);
   assert.match(explorer, /data-globe-year/);
   assert.match(explorer, /data-globe-reset/);
-  assert.match(explorer, /data-globe-films/);
+  assert.match(explorer, /globe-filmstrip-dialog/);
+  assert.match(explorer, /globe-filmstrip__scroller/);
+  assert.match(explorer, /data-globe-filmstrip-frame/);
+  assert.match(explorer, /globe-filmstrip__film-title/);
+  assert.match(explorer, /openFilmstrip\(/);
+  assert.match(explorer, /fitFilmstripMeta/);
+  assert.match(statsCss, /scroll-snap-type:\s*x proximity/);
+  assert.match(statsCss, /globe-filmstrip__film-title[^\n]*text-overflow:\s*ellipsis/);
   assert.match(explorer, /globe-country-labels/);
   assert.match(explorer, /globe-country-label__count/);
   assert.match(explorer, /globe-country-label__dot/);

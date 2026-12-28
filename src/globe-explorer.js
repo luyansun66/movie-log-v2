@@ -1,12 +1,12 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261226-119';
-import { releaseYear } from './statistics.js?v=20261226-119';
+import { escapeHTML, filmPoster } from './dom.js?v=20261228-122';
+import { releaseYear } from './statistics.js?v=20261228-122';
 import {
   createGlobeRenderer,
   globeInitialRotation,
   globeRegionRotation,
   clampGlobeZoom,
   clampGlobeTilt
-} from './globe-engine.js?v=20261226-119';
+} from './globe-engine.js?v=20261228-122';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const RESET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>';
@@ -219,12 +219,12 @@ export function openGlobeExplorer({
   };
 
   const fitFilmstripMeta = (dialog, groupFilms) => {
-    const frames = [...dialog.querySelectorAll('[data-globe-filmstrip-frame]')];
-    frames.forEach((frame, index) => {
+    const captions = [...dialog.querySelectorAll('[data-globe-filmstrip-caption]')];
+    captions.forEach((caption, index) => {
       const film = groupFilms[index];
       if (!film) return;
       const countries = countryNames(film);
-      const meta = frame.querySelector('[data-globe-filmstrip-meta]');
+      const meta = caption.querySelector('[data-globe-filmstrip-meta]');
       const countriesEl = meta?.querySelector('[data-globe-filmstrip-countries]');
       if (!meta || !countriesEl || !countries.length) return;
       countriesEl.textContent = countries.join('、');
@@ -242,19 +242,24 @@ export function openGlobeExplorer({
     const groupFilms = (group?.filmIds || []).map(id => filmById.get(id)).filter(Boolean);
     if (!group || !groupFilms.length) return;
     if (filmstripDialog) filmstripDialog.close();
-    const frames = groupFilms.map(film => {
+    const artwork = groupFilms.map(film =>
+      '<div class="globe-filmstrip__frame" role="listitem" aria-label="' + escapeHTML(film.title) + '海报">' +
+        '<div class="globe-filmstrip__artwork">' +
+          '<span class="globe-filmstrip__poster">' + filmPoster(film, 'globe-filmstrip__image') + '</span>' +
+          '<span class="globe-filmstrip__skin" aria-hidden="true"></span>' +
+        '</div>' +
+      '</div>'
+    ).join('');
+    const captions = groupFilms.map(film => {
       const countries = countryNames(film);
       const year = releaseYear(film);
-      return '<div class="globe-filmstrip__frame" role="listitem" data-globe-filmstrip-frame>' +
-        '<span class="globe-filmstrip__poster">' + filmPoster(film, 'globe-filmstrip__image') + '</span>' +
-        '<div class="globe-filmstrip__caption">' +
+      return '<div class="globe-filmstrip__caption" data-globe-filmstrip-caption>' +
           '<div class="globe-filmstrip__film-title">' + escapeHTML(film.title) + '</div>' +
           '<div class="globe-filmstrip__meta" data-globe-filmstrip-meta>' +
             (countries.length ? '<span class="globe-filmstrip__countries" data-globe-filmstrip-countries>' + escapeHTML(countries.join('、')) + '</span>' : '') +
             (countries.length && year ? '<span class="globe-filmstrip__sep">·</span>' : '') +
             (year ? '<span class="globe-filmstrip__year">' + year + '</span>' : '') +
           '</div>' +
-        '</div>' +
       '</div>';
     }).join('');
     const dialog = document.createElement('dialog');
@@ -269,7 +274,10 @@ export function openGlobeExplorer({
           '<button class="globe-filmstrip__close" type="button" data-globe-filmstrip-close aria-label="关闭电影名片">' + CLOSE_ICON + '</button>' +
         '</header>' +
         '<div class="globe-filmstrip__scroller" tabindex="0" role="region" aria-label="' + escapeHTML(group.label) + '的电影海报，可左右滚动">' +
-          '<div class="globe-filmstrip__track" role="list" aria-label="' + escapeHTML(group.label) + '的电影列表">' + frames + '</div>' +
+          '<div class="globe-filmstrip__track">' +
+            '<div class="globe-filmstrip__artwork-row" role="list" aria-label="' + escapeHTML(group.label) + '的电影列表">' + artwork + '</div>' +
+            '<div class="globe-filmstrip__caption-row">' + captions + '</div>' +
+          '</div>' +
         '</div>' +
         '<p class="globe-filmstrip__hint">左右滑动查看电影海报</p>' +
       '</div>';

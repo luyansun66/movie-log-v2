@@ -1,12 +1,13 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261228-122';
-import { releaseYear } from './statistics.js?v=20261228-122';
+import { escapeHTML, filmPoster } from './dom.js?v=20261228-126';
+import { releaseYear } from './statistics.js?v=20261228-126';
+import { filmstripArtworkMarkup, filmstripPosterStyle } from './filmstrip-artwork.js?v=20261228-126';
 import {
   createGlobeRenderer,
   globeInitialRotation,
   globeRegionRotation,
   clampGlobeZoom,
   clampGlobeTilt
-} from './globe-engine.js?v=20261228-122';
+} from './globe-engine.js?v=20261228-126';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const RESET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>';
@@ -246,10 +247,10 @@ export function openGlobeExplorer({
       '<div class="globe-filmstrip__frame" role="listitem" aria-label="' + escapeHTML(film.title) + '海报">' +
         '<div class="globe-filmstrip__artwork">' +
           '<span class="globe-filmstrip__poster">' + filmPoster(film, 'globe-filmstrip__image') + '</span>' +
-          '<span class="globe-filmstrip__skin" aria-hidden="true"></span>' +
         '</div>' +
       '</div>'
     ).join('');
+    const filmStrip = filmstripArtworkMarkup(groupFilms.length);
     const captions = groupFilms.map(film => {
       const countries = countryNames(film);
       const year = releaseYear(film);
@@ -275,7 +276,7 @@ export function openGlobeExplorer({
         '</header>' +
         '<div class="globe-filmstrip__scroller" tabindex="0" role="region" aria-label="' + escapeHTML(group.label) + '的电影海报，可左右滚动">' +
           '<div class="globe-filmstrip__track">' +
-            '<div class="globe-filmstrip__artwork-row" role="list" aria-label="' + escapeHTML(group.label) + '的电影列表">' + artwork + '</div>' +
+            '<div class="globe-filmstrip__artwork-row" role="list" aria-label="' + escapeHTML(group.label) + '的电影列表" style="' + filmstripPosterStyle() + '">' + artwork + filmStrip + '</div>' +
             '<div class="globe-filmstrip__caption-row">' + captions + '</div>' +
           '</div>' +
         '</div>' +

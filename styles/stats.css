@@ -150,14 +150,12 @@
 .globe-filmstrip__scroller:focus-visible { outline: 2px solid rgba(47,123,246,.55); outline-offset: 3px; border-radius: 10px; }
 .globe-filmstrip__track { width: max-content; padding: 8px 0 0; }
 .globe-filmstrip__artwork-row, .globe-filmstrip__caption-row { display: flex; width: max-content; }
+.globe-filmstrip__artwork-row { position: relative; }
 .globe-filmstrip__frame, .globe-filmstrip__caption { flex: 0 0 clamp(128px, 33vw, 220px); min-width: 0; scroll-snap-align: start; }
 .globe-filmstrip__artwork { position: relative; width: 100%; aspect-ratio: 504 / 861; }
-.globe-filmstrip__poster { position: absolute; top: 14.63%; left: 4.96%; display: block; width: 90.08%; height: 70.15%; overflow: hidden; background: #f2ede3; }
+.globe-filmstrip__poster { position: absolute; top: calc(var(--film-window-top) - var(--film-poster-bleed)); left: calc(var(--film-window-left) - var(--film-poster-bleed)); display: block; width: calc(var(--film-window-width) + var(--film-poster-bleed) * 2); height: calc(var(--film-window-height) + var(--film-poster-bleed) * 2); overflow: hidden; background: #f2ede3; }
 .globe-filmstrip__image { display: block; width: 100%; height: 100%; object-fit: cover; }
-.globe-filmstrip__skin { position: absolute; inset: 0; background: url("../assets/globe-filmstrip-frame.svg?v=20261228-122") 0 0 / 400% 100% no-repeat; pointer-events: none; }
-.globe-filmstrip__frame:nth-child(4n + 2) .globe-filmstrip__skin { background-position-x: calc(100% / 3); }
-.globe-filmstrip__frame:nth-child(4n + 3) .globe-filmstrip__skin { background-position-x: calc(200% / 3); }
-.globe-filmstrip__frame:nth-child(4n) .globe-filmstrip__skin { background-position-x: 100%; }
+.globe-filmstrip__artboard { position: absolute; z-index: 1; top: 0; left: 0; display: block; width: auto; height: 100%; pointer-events: none; shape-rendering: geometricPrecision; }
 .globe-filmstrip__caption { min-height: 48px; padding: 5px 10px 8px; }
 .globe-filmstrip__film-title { overflow: hidden; color: var(--ink); font-size: .72rem; font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .globe-filmstrip__meta { margin-top: 3px; overflow: hidden; color: var(--muted); font-size: .62rem; line-height: 1.4; white-space: nowrap; }

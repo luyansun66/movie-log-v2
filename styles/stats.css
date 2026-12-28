@@ -20,6 +20,17 @@
 .stats-card__eyebrow { color: var(--muted); font-size: .7rem; }
 .stats-card__empty { margin: 8px 0 0; color: var(--muted); font-size: .82rem; line-height: 1.5; }
 
+.stats-transfer { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px clamp(12px, 6vw, 32px); margin-top: 14px; padding-block: 11px; }
+.stats-transfer button { min-height: 44px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: #145fc9; font-size: .875rem; font-weight: 550; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.stats-transfer button span { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 17px; min-height: 34px; border-radius: inherit; background: var(--accent); }
+.stats-transfer svg { width: 1.2em; height: 1.2em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.stats-transfer button:enabled:active span { background: #d3e5ff; }
+.stats-transfer button:disabled { opacity: .55; cursor: wait; }
+@media (prefers-reduced-motion: no-preference) {
+  .stats-transfer button span { transition: transform 160ms var(--ease-out); }
+  .stats-transfer button:enabled:active span { transform: scale(.96); transition-duration: 70ms; }
+}
+
 .stats-overview__metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .stats-overview__metric { display: grid; gap: 3px; padding: 2px 0; }
 .stats-overview__metric + .stats-overview__metric { padding-left: 18px; border-left: 1px solid var(--hairline); }

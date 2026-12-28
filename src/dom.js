@@ -1,4 +1,4 @@
-import { posterObjectPosition } from './poster.js?v=20261228-131';
+import { posterObjectPosition } from './poster.js?v=20261228-132';
 
 export function escapeHTML(value = '') {
   return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
@@ -18,6 +18,8 @@ export function icon(name) {
     home: '<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
     history: '<path d="M3 12a9 9 0 1 0 2.8-6.5L3 8"/><path d="M3 3v5h5m4-1v5l3 2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    import: '<path d="M12 3v12m-4.5-4.5L12 15l4.5-4.5M3 14v4.5A2.5 2.5 0 0 0 5.5 21h13a2.5 2.5 0 0 0 2.5-2.5V14"/>',
+    export: '<path d="M12 15V3m-4.5 4.5L12 3l4.5 4.5M3 14v4.5A2.5 2.5 0 0 0 5.5 21h13a2.5 2.5 0 0 0 2.5-2.5V14"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
     check: '<path d="m5 12 4 4L19 6"/>',
     poster: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 3v18m10-18v18M3 8h4m-4 8h4m10-8h4m-4 8h4"/>',

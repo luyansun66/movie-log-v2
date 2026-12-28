@@ -1,9 +1,9 @@
-import { escapeHTML, icon } from './dom.js?v=20261228-131';
-import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261228-131';
-import { openPosterCrop } from './poster-crop.js?v=20261228-131';
-import { formatCalendarDate, releaseDateLabel } from './release-date.js?v=20261228-131';
-import { mountGlassButton } from './liquid-glass-button.js?v=20261228-131';
-import { doubanAutofillValues, doubanImageProxyUrl, getDoubanMovie, searchDouban } from './douban.js?v=20261228-131';
+import { escapeHTML, icon } from './dom.js?v=20261228-132';
+import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261228-132';
+import { openPosterCrop } from './poster-crop.js?v=20261228-132';
+import { formatCalendarDate, releaseDateLabel } from './release-date.js?v=20261228-132';
+import { mountGlassButton } from './liquid-glass-button.js?v=20261228-132';
+import { doubanAutofillValues, doubanImageProxyUrl, getDoubanMovie, searchDouban } from './douban.js?v=20261228-132';
 
 const id = prefix => prefix + '-' + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36));
 const today = () => {

@@ -38,6 +38,44 @@ test('versioned backup round trips and rejects legacy shapes before writing', as
   assert.equal((await target.listFilms()).length, 1);
 });
 
+test('a failed backup write leaves the original archive intact in both import modes', async () => {
+  const localStorage = memoryStorage();
+  const store = createArchiveStore({ indexedDB: null, localStorage });
+  await store.saveFilm({ id: 'local', title: 'Local' });
+  const original = localStorage.getItem(MODERN_FALLBACK_KEY);
+  const backup = {
+    ...await store.exportBackup(), films: [{ id: 'new', title: 'New' }],
+    viewings: [{ id: 'v', filmId: 'new', watchedOn: '2024-01-01', reflection: 'large entry' }]
+  };
+  const save = localStorage.setItem;
+  localStorage.setItem = (key, value) => {
+    if (value.includes('large entry')) throw new Error('quota');
+    save(key, value);
+  };
+  for (const mode of ['merge', 'replace']) {
+    await assert.rejects(store.importBackup(backup, { mode }), /quota/);
+    assert.equal(localStorage.getItem(MODERN_FALLBACK_KEY), original);
+  }
+});
+
+test('repeated merges update matching records and keep local numbering and settings', async () => {
+  const store = createArchiveStore({ indexedDB: null, localStorage: memoryStorage() });
+  await store.saveFilm({ id: 'local', title: 'Local' });
+  await store.setSetting('archiveNumberCounter', 8);
+  await store.setSetting('localOnly', true);
+  const backup = {
+    ...await store.exportBackup(), films: [{ id: 'new', title: 'New' }],
+    viewings: [{ id: 'v', filmId: 'new', watchedOn: '2024-01-01' }], settings: { archiveNumberCounter: 2 }
+  };
+  await store.importBackup(backup);
+  backup.films[0].title = 'Updated';
+  await store.importBackup(backup);
+  assert.deepEqual((await store.listFilms()).map(film => [film.title, film.archiveNumber]), [['Local', 1], ['Updated', 9]]);
+  assert.equal((await store.listViewings()).length, 1);
+  assert.equal(await store.getSetting('archiveNumberCounter'), 9);
+  assert.equal(await store.getSetting('localOnly'), true);
+});
+
 test('deleting a viewing keeps its film while deleting a film removes its own records', async () => {
   const store = createArchiveStore({ indexedDB: null, localStorage: memoryStorage() });
   await store.saveFilm({ id: 'f1', title: 'Arrival' });

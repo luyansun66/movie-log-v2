@@ -1,9 +1,9 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261228-131';
-import { formatCalendarDate } from './release-date.js?v=20261228-131';
-import { localDateString } from './model.js?v=20261228-131';
-import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261228-131';
-import { openGlobeExplorer } from './globe-explorer.js?v=20261228-131';
-import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261228-131';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261228-132';
+import { formatCalendarDate } from './release-date.js?v=20261228-132';
+import { localDateString } from './model.js?v=20261228-132';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261228-132';
+import { openGlobeExplorer } from './globe-explorer.js?v=20261228-132';
+import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261228-132';
 import {
   availableYears,
   buildMonthGrid,
@@ -12,7 +12,7 @@ import {
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261228-131';
+} from './statistics.js?v=20261228-132';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
@@ -85,7 +85,7 @@ function groupByDate(entries) {
 }
 
 export function openStatsPagePanel({
-  root, trigger, films = [], viewings = [], onOpenFilm, onClose
+  root, trigger, films = [], viewings = [], onOpenFilm, onClose, onImport, onExport
 } = {}) {
   const app = document.querySelector('#app');
   const dock = document.querySelector('#tab-dock') || document.querySelector('#tab-bar');
@@ -119,11 +119,35 @@ export function openStatsPagePanel({
         '<span class="stats-topbar__spacer" aria-hidden="true"></span>' +
       '</header>' +
       '<div class="stats-content" data-stats-content></div>' +
+      '<div class="stats-card stats-transfer">' +
+        '<button type="button" data-stats-import><span>' + icon('import') + '导入数据</span></button>' +
+        '<button type="button" data-stats-export><span>' + icon('export') + '导出数据</span></button>' +
+        '<input type="file" accept=".json,application/json" data-stats-file hidden>' +
+      '</div>' +
     '</div>';
   root.append(overlay);
 
   const content = overlay.querySelector('[data-stats-content]');
   const closeButton = overlay.querySelector('[data-stats-close]');
+  const importButton = overlay.querySelector('[data-stats-import]');
+  const exportButton = overlay.querySelector('[data-stats-export]');
+  const fileInput = overlay.querySelector('[data-stats-file]');
+  async function transfer(action) {
+    if (importButton.disabled) return;
+    importButton.disabled = exportButton.disabled = true;
+    try {
+      await action();
+    } finally {
+      importButton.disabled = exportButton.disabled = false;
+    }
+  }
+  importButton.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (file) transfer(() => onImport(file, currentFilms.length > 0));
+  });
+  exportButton.addEventListener('click', () => transfer(onExport));
 
   const close = ({ restoreFocus = true } = {}) => {
     if (closed) return;

@@ -1,4 +1,4 @@
-import { normalizeFilm, normalizeViewing } from './model.js?v=20261228-131';
+import { normalizeFilm, normalizeViewing } from './model.js?v=20261228-132';
 
 export const MODERN_DB_NAME = 'mujian-modern-archive-v1';
 export const MODERN_FALLBACK_KEY = 'mujian-modern-archive-fallback-v1';
@@ -90,7 +90,7 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
 
   function filmOrder(a, b) { return (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0); }
 
-  async function assignMissingNumbers(data) {
+  function assignMissingNumbers(data) {
     const films = data.films;
     let highWater = Math.max(0, Number(data.settings.archiveNumberCounter) || 0, ...films.map(film => Number(film.archiveNumber) || 0));
     for (const film of [...films].sort(filmOrder)) {
@@ -105,7 +105,7 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
     const db = await database();
     if (!db) {
       const data = readFallback();
-      await assignMissingNumbers(data);
+      assignMissingNumbers(data);
       const index = data.films.findIndex(item => item.id === film.id);
       const current = index < 0 ? null : data.films[index];
       const saved = { ...film, archiveNumber: film.archiveNumber || current?.archiveNumber || ++data.settings.archiveNumberCounter };
@@ -147,7 +147,7 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
     if (!db) {
       const data = readFallback();
       const before = JSON.stringify(data.films);
-      await assignMissingNumbers(data);
+      assignMissingNumbers(data);
       if (before !== JSON.stringify(data.films)) writeFallback(data);
       else if (!Number.isFinite(Number(data.settings.archiveNumberCounter))) writeFallback(data);
       return data.films;
@@ -168,15 +168,17 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
     return films;
   }
 
-  async function clearOwnStores() {
-    const db = await database();
-    if (!db) { writeFallback(emptyArchive()); return; }
-    const tx = db.transaction(['films', 'viewings', 'settings'], 'readwrite');
-    const done = transactionDone(tx);
-    tx.objectStore('films').clear();
-    tx.objectStore('viewings').clear();
-    tx.objectStore('settings').clear();
-    await done;
+  function mergeFilms(existing, incoming, counter, settings) {
+    const byId = new Map(existing.map(film => [film.id, film]));
+    for (const film of incoming) {
+      const previous = byId.get(film.id);
+      if (!film.archiveNumber && previous) film.archiveNumber = previous.archiveNumber;
+      byId.set(film.id, film);
+    }
+    const films = [...byId.values()];
+    settings.archiveNumberCounter = Math.max(Number(counter) || 0, Number(settings.archiveNumberCounter) || 0);
+    assignMissingNumbers({ films, settings });
+    return films;
   }
 
   return {
@@ -274,11 +276,41 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
       if (mode !== 'merge' && mode !== 'replace') throw new Error('导入方式无效');
       const films = payload.films.map(normalizeFilm);
       const viewings = payload.viewings.map(viewing => normalizeViewing(viewing));
-      if (viewings.some(viewing => !films.some(film => film.id === viewing.filmId))) throw new Error('备份中存在无对应电影的观影记录');
-      if (mode === 'replace') await clearOwnStores();
-      for (const film of films) await this.saveFilm(film);
-      for (const viewing of viewings) await this.saveViewing(viewing);
-      for (const [key, value] of Object.entries(payload.settings)) await this.setSetting(key, value);
+      const filmIds = new Set(films.map(film => film.id));
+      if (viewings.some(viewing => !filmIds.has(viewing.filmId))) throw new Error('备份中存在无对应电影的观影记录');
+      const settings = { ...payload.settings };
+      const db = await database();
+      if (!db) {
+        const data = mode === 'replace' ? emptyArchive() : readFallback();
+        const byId = new Map(data.viewings.map(viewing => [viewing.id, viewing]));
+        for (const viewing of viewings) byId.set(viewing.id, viewing);
+        data.films = mergeFilms(data.films, films, data.settings.archiveNumberCounter, settings);
+        writeFallback({ films: data.films, viewings: [...byId.values()], settings: { ...data.settings, ...settings } });
+        return;
+      }
+
+      // Keep all three stores in one transaction, including any replacement clears.
+      const names = ['films', 'viewings', 'settings'];
+      const tx = db.transaction(names, 'readwrite');
+      const done = transactionDone(tx);
+      try {
+        const filmStore = tx.objectStore('films');
+        const settingsStore = tx.objectStore('settings');
+        if (mode === 'replace') for (const name of names) tx.objectStore(name).clear();
+        const [existing, counter] = await Promise.all([
+          requestResult(filmStore.getAll()), requestResult(settingsStore.get('archiveNumberCounter'))
+        ]);
+        for (const film of existing) if (!film.archiveNumber) filmIds.add(film.id);
+        const merged = mergeFilms(existing, films, counter?.value, settings);
+        for (const film of merged) if (filmIds.has(film.id)) filmStore.put(film);
+        for (const viewing of viewings) tx.objectStore('viewings').put(viewing);
+        for (const [key, value] of Object.entries(settings)) settingsStore.put({ key, value });
+      } catch (error) {
+        try { tx.abort(); } catch { /* Already aborted by IndexedDB. */ }
+        await done.catch(() => {});
+        throw error;
+      }
+      await done;
     }
   };
 }

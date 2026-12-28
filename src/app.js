@@ -1,12 +1,12 @@
-import { createArchiveStore } from './store.js?v=20261228-131';
-import { orderedFilms } from './model.js?v=20261228-131';
-import { createNavigation, createNavigationState } from './navigation.js?v=20261228-131';
-import { renderPosterWall } from './poster-wall.js?v=20261228-131';
-import { renderViewingCards } from './viewing-cards.js?v=20261228-131';
-import { openFilmDetail } from './detail.js?v=20261228-131';
-import { renderAddMovies } from './add-movies.js?v=20261228-131';
-import { homeScreenMarkup } from './home-screen.js?v=20261228-131';
-import { openLibrarySearchPanel } from './library-search.js?v=20261228-131';
+import { createArchiveStore } from './store.js?v=20261228-132';
+import { orderedFilms } from './model.js?v=20261228-132';
+import { createNavigation, createNavigationState } from './navigation.js?v=20261228-132';
+import { renderPosterWall } from './poster-wall.js?v=20261228-132';
+import { renderViewingCards } from './viewing-cards.js?v=20261228-132';
+import { openFilmDetail } from './detail.js?v=20261228-132';
+import { renderAddMovies } from './add-movies.js?v=20261228-132';
+import { homeScreenMarkup } from './home-screen.js?v=20261228-132';
+import { openLibrarySearchPanel } from './library-search.js?v=20261228-132';
 
 const store = createArchiveStore();
 const appShell = document.querySelector('#app');
@@ -78,12 +78,45 @@ function closeLibrarySearch(options) {
   librarySearch?.close(options);
 }
 
+async function exportArchive() {
+  try {
+    const backup = await store.exportBackup();
+    const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.download = '幕间-' + backup.exportedAt.slice(0, 19).replaceAll(':', '-') + '.json';
+    link.href = URL.createObjectURL(blob);
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  } catch (error) {
+    console.error(error);
+    showToast('导出失败，请重试');
+  }
+}
+
+async function importArchive(file, hasFilms) {
+  const page = statsPage;
+  try {
+    const backup = JSON.parse(await file.text());
+    if (!page?.isOpen()) return;
+    if (hasFilms && !window.confirm('将备份合并到当前片库？相同 ID 的记录会按备份更新，其他记录保留。')) return;
+    await store.importBackup(backup);
+  } catch (error) {
+    showToast(error.name === 'QuotaExceededError' ? '存储空间不足，未导入数据' : '导入失败，请选择有效的幕间备份文件');
+    return;
+  }
+  showToast('数据已导入');
+  await refreshStatsPage();
+  if (route === 'history') await showHistory();
+}
+
 async function openStatsPage() {
   if (statsPage?.isOpen() || statsPageOpening || detailHandle) return;
   statsPageOpening = true;
   try {
     const [{ openStatsPagePanel }, { films, viewings }] = await Promise.all([
-      import('./stats-page.js?v=20261228-131'),
+      import('./stats-page.js?v=20261228-132'),
       loadLibraryData()
     ]);
     if (statsPage?.isOpen()) return;
@@ -91,6 +124,8 @@ async function openStatsPage() {
       root: overlayRoot,
       trigger: document.querySelector('#history-stats-trigger'),
       films, viewings,
+      onImport: importArchive,
+      onExport: exportArchive,
       onOpenFilm: (film, sourceElement) => {
         if (detailHandle) return;
         statsPage?.setInert(true);
@@ -246,5 +281,5 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       location.reload();
     });
   }
-  navigator.serviceWorker.register('./sw.js?v=20261228-131', { scope: './' }).catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=20261228-132', { scope: './' }).catch(() => {});
 }

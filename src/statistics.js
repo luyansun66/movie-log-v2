@@ -1,4 +1,4 @@
-import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261228-126';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261228-131';
 
 export const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
 
@@ -68,9 +68,10 @@ export function summarizeAge(entries) {
   const eligible = [];
   for (const entry of entries) {
     const filmYear = releaseYear(entry.film);
-    const watchedYear = Number(String(entry.viewing.watchedOn || '').slice(0, 4));
-    if (!filmYear || !Number.isFinite(watchedYear)) continue;
-    eligible.push({ ...entry, releaseYear: filmYear, age: Math.max(0, watchedYear - filmYear) });
+    const watchedYear = Number(/^([0-9]{4})/.exec(entry.viewing.watchedOn)?.[1]);
+    if (!filmYear || !watchedYear) continue;
+    const age = Math.max(0, watchedYear - filmYear);
+    eligible.push({ ...entry, releaseYear: filmYear, age });
   }
   if (!eligible.length) {
     return { eligibleCount: 0, average: null, averageReleaseYear: null, oldest: null, decades: [] };

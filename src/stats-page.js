@@ -1,9 +1,9 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261228-126';
-import { formatCalendarDate } from './release-date.js?v=20261228-126';
-import { localDateString } from './model.js?v=20261228-126';
-import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261228-126';
-import { openGlobeExplorer } from './globe-explorer.js?v=20261228-126';
-import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261228-126';
+import { escapeHTML, filmPoster } from './dom.js?v=20261228-131';
+import { formatCalendarDate } from './release-date.js?v=20261228-131';
+import { localDateString } from './model.js?v=20261228-131';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261228-131';
+import { openGlobeExplorer } from './globe-explorer.js?v=20261228-131';
+import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261228-131';
 import {
   availableYears,
   buildMonthGrid,
@@ -12,7 +12,7 @@ import {
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261228-126';
+} from './statistics.js?v=20261228-131';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
@@ -23,6 +23,44 @@ function formatAge(value) {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
   const rounded = Math.round(value * 10) / 10;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+export function renderAge(age) {
+  const header = '<section class="stats-card stats-age" aria-labelledby="stats-age-title">' +
+    '<header class="stats-card__head"><h2 id="stats-age-title">片龄</h2>' +
+      '<span class="stats-card__eyebrow">全部观影 · ' + age.eligibleCount + ' 场</span></header>';
+  const note = '<p class="stats-age__note">片龄 = 观看年份 − 上映年份，最低为 0 年。</p>';
+  if (!age.eligibleCount) {
+    return header + '<p class="stats-card__empty">还没有可以计算片龄的观影记录。</p>' + note + '</section>';
+  }
+  const maxCount = Math.max(...age.decades.map(item => item.count));
+  const bars = age.decades.map(({ decade, count }) =>
+    '<div class="stats-age__group' + (count === maxCount ? ' is-peak' : '') + '" title="' + decade + '–' + (decade + 9) + ' 年 · ' + count + ' 场">' +
+      '<strong>' + count + '</strong>' +
+      '<span class="stats-age__bar" style="height:' + (count / maxCount * 100) + '%"></span>' +
+      '<span class="stats-age__range">' + decade + 's</span>' +
+    '</div>'
+  ).join('');
+  const description = age.decades.map(({ decade, count }) => decade + ' 至 ' + (decade + 9) + ' 年 ' + count + ' 场').join('，');
+  const { film, releaseYear, viewing } = age.oldest;
+  const watchedYear = String(viewing.watchedOn).slice(0, 4);
+  return header +
+    '<div class="stats-age__average"><strong class="stats-age__number">' + formatAge(age.average) + '</strong> 年</div>' +
+    '<p class="stats-age__label">平均片龄</p>' +
+    note +
+    '<div class="stats-age__chart-head"><span>上映年代分布</span><span>观影场次</span></div>' +
+    '<div class="stats-age__scroll">' +
+      '<div class="stats-age__chart" role="img" aria-label="上映年代分布，' + description + '">' + bars + '</div>' +
+    '</div>' +
+    '<div class="stats-age__oldest">' +
+      '<div class="stats-age__cover" aria-hidden="true">' + filmPoster(film, 'stats-age__poster') + '</div>' +
+      '<div class="stats-age__details">' +
+        '<span>上映最早的一部</span>' +
+        '<strong>' + escapeHTML(film.title) + '</strong>' +
+        '<span>' + releaseYear + ' 年上映 · ' + watchedYear + ' 年观看</span>' +
+      '</div>' +
+    '</div>' +
+  '</section>';
 }
 
 function weekdayName(date) {
@@ -267,41 +305,6 @@ export function openStatsPagePanel({
     '</section>';
   };
 
-  const renderAge = age => {
-    if (!age.eligibleCount) {
-      return '<section class="stats-card stats-age" aria-labelledby="stats-age-title">' +
-        '<header class="stats-card__head"><h2 id="stats-age-title">片龄</h2><span class="stats-card__eyebrow">全部观影 · 时光机</span></header>' +
-        '<p class="stats-card__empty">还没有可以计算片龄的观影记录。</p>' +
-      '</section>';
-    }
-    const maxCount = Math.max(...age.decades.map(decade => decade.count), 1);
-    const decades = age.decades.map(decade => {
-      const height = decade.count ? Math.max(6, Math.round(decade.count / maxCount * 100)) : 0;
-      return '<span class="stats-age__decade" title="' + decade.decade + '年代 · ' + decade.count + ' 场">' +
-        '<span class="stats-age__bar" style="height:' + height + '%"></span>' +
-        '<span class="stats-age__decade-label">' + decade.decade + 's</span>' +
-      '</span>';
-    }).join('');
-    const oldest = age.oldest;
-    return '<section class="stats-card stats-age" aria-labelledby="stats-age-title">' +
-      '<header class="stats-card__head"><h2 id="stats-age-title">片龄</h2><span class="stats-card__eyebrow">全部观影 · 时光机</span></header>' +
-      '<div class="stats-age__hero">' +
-        '<div class="stats-age__average">' +
-          '<span class="stats-age__number">' + formatAge(age.average) + '</span><span class="stats-age__unit">年</span>' +
-          '<p class="stats-age__label">平均片龄</p>' +
-        '</div>' +
-        '<button class="stats-age__oldest" type="button" data-stats-film-id="' + escapeHTML(oldest.film.id) + '" aria-label="最老的一部：' + escapeHTML(oldest.film.title) + '，' + oldest.releaseYear + ' 年">' +
-          '<span class="stats-age__oldest-poster">' + filmPoster(oldest.film, 'stats-age__poster-image') + '</span>' +
-          '<span class="stats-age__oldest-copy"><span class="stats-age__oldest-label">最老的一部</span>' +
-            '<strong>' + escapeHTML(oldest.film.title) + '</strong><span>' + oldest.releaseYear + ' 年</span></span>' +
-        '</button>' +
-      '</div>' +
-      '<div class="stats-age__chart-head"><span>上映年代分布</span><span>每 10 年一组 · 柱高为场次</span></div>' +
-      '<div class="stats-age__decades" role="img" aria-label="电影上映年代分布，每 10 年一组">' + decades + '</div>' +
-      '<p class="stats-age__note">片龄 = 观看年份 − 上映年份；重看按每次观影记录计算。</p>' +
-    '</section>';
-  };
-
   const renderJourney = years => {
     const journeyYear = state.journeyYear === 'all' ? null : Number(state.journeyYear);
     const scopeViewings = journeyYear === null
@@ -330,7 +333,7 @@ export function openStatsPagePanel({
     const previewLabel = '球体预览，可左右拖动旋转；点击进入独立探索视图，' + scopeSummary;
     return '<section class="stats-card stats-journey" aria-labelledby="stats-journey-title">' +
       '<header class="stats-card__head stats-journey__head">' +
-        '<div><h2 id="stats-journey-title">银幕旅程</h2><span class="stats-card__eyebrow">球体世界地图</span></div>' +
+        '<div><h2 id="stats-journey-title">银幕旅程</h2></div>' +
         '<label class="stats-select stats-journey__scope"><span class="stats-select__label">银幕旅程年份</span>' +
           '<select class="stats-select__control" data-stats-journey-year aria-label="银幕旅程年份">' +
             '<option value="all"' + (journeyYear === null ? ' selected' : '') + '>全部</option>' +
@@ -363,8 +366,8 @@ export function openStatsPagePanel({
     content.innerHTML =
       renderOverview(all) +
       renderCalendar(calendar, byDate, years) +
-      renderAge(all.age) +
-      renderJourney(years);
+      renderJourney(years) +
+      renderAge(all.age);
     const previewCanvas = content.querySelector('[data-stats-globe-preview]');
     if (previewCanvas && currentJourney) {
       try {
@@ -591,10 +594,6 @@ export function openStatsPagePanel({
         setInert(false);
       }
       return;
-    }
-    const filmButton = event.target.closest('[data-stats-film-id]');
-    if (filmButton) {
-      openFilm(currentFilmsById.get(filmButton.dataset.statsFilmId), filmButton);
     }
   });
   overlay.addEventListener('change', event => {

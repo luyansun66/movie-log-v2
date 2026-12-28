@@ -26,13 +26,38 @@ test('filmstrip frames share one continuous SVG film base with one set of cutout
   assert.match(markup, /id="marker-3a"/);
 });
 
+test('the taller window and both five-hole rows stay centred in the original film size', () => {
+  assert.deepEqual([FILMSTRIP_TILE_WIDTH, FILMSTRIP_TILE_HEIGHT], [504, 861]);
+  const frame = FILMSTRIP_WINDOW;
+  assert.equal(frame.width, 454);
+  assert.ok(frame.height > 604);
+  assert.equal(frame.y * 2 + frame.height, FILMSTRIP_TILE_HEIGHT);
+  assert.equal(FILMSTRIP_PERFORATIONS.length, 10);
+  const top = FILMSTRIP_PERFORATIONS.slice(0, 5);
+  const bottom = FILMSTRIP_PERFORATIONS.slice(5);
+  const pitch = top[1].x - top[0].x;
+  assert.ok(pitch > top[0].width);
+  assert.equal(top[0].x + top[4].x + top[4].width, FILMSTRIP_TILE_WIDTH);
+  for (const [index, hole] of top.entries()) {
+    assert.equal(hole.x, top[0].x + pitch * index);
+    assert.equal(hole.y, top[0].y);
+    assert.equal(hole.width / 52.5, hole.height / 72.5);
+    assert.ok(hole.width < 52.5);
+    assert.deepEqual(bottom[index], { ...hole, y: FILMSTRIP_TILE_HEIGHT - hole.y - hole.height });
+    const gap = frame.y - hole.y - hole.height;
+    assert.ok(gap > 14);
+  }
+});
+
 test('poster boxes overscan their apertures without reaching sprocket holes', () => {
   assert.ok(FILMSTRIP_POSTER_BLEED >= 1);
+  // At the narrowest frame, the CSS bleed covers the most SVG units.
+  const bleed = FILMSTRIP_POSTER_BLEED * FILMSTRIP_TILE_WIDTH / 128;
   const aperture = {
-    left: FILMSTRIP_WINDOW.x - FILMSTRIP_POSTER_BLEED,
-    top: FILMSTRIP_WINDOW.y - FILMSTRIP_POSTER_BLEED,
-    right: FILMSTRIP_WINDOW.x + FILMSTRIP_WINDOW.width + FILMSTRIP_POSTER_BLEED,
-    bottom: FILMSTRIP_WINDOW.y + FILMSTRIP_WINDOW.height + FILMSTRIP_POSTER_BLEED
+    left: FILMSTRIP_WINDOW.x - bleed,
+    top: FILMSTRIP_WINDOW.y - bleed,
+    right: FILMSTRIP_WINDOW.x + FILMSTRIP_WINDOW.width + bleed,
+    bottom: FILMSTRIP_WINDOW.y + FILMSTRIP_WINDOW.height + bleed
   };
   assert.ok(aperture.left > 0 && aperture.top > 0);
   assert.ok(aperture.right < FILMSTRIP_TILE_WIDTH && aperture.bottom < FILMSTRIP_TILE_HEIGHT);
@@ -45,9 +70,9 @@ test('poster boxes overscan their apertures without reaching sprocket holes', ()
   }
   const style = filmstripPosterStyle();
   assert.match(style, /--film-window-left:\s*4\.960317%/);
-  assert.match(style, /--film-window-top:\s*14\.634146%/);
+  assert.match(style, /--film-window-top:\s*12\.833914%/);
   assert.match(style, /--film-window-width:\s*90\.079365%/);
-  assert.match(style, /--film-window-height:\s*70\.150987%/);
+  assert.match(style, /--film-window-height:\s*74\.332172%/);
   assert.match(style, /--film-poster-bleed:\s*2px/);
 });
 
@@ -58,6 +83,8 @@ test('filmstrip CSS uses the aperture variables and never slices the sprite per 
   assert.match(css, /\.globe-filmstrip__poster[^\n]*top:\s*calc\(var\(--film-window-top\) - var\(--film-poster-bleed\)\)/);
   assert.match(css, /\.globe-filmstrip__poster[^\n]*width:\s*calc\(var\(--film-window-width\) \+ var\(--film-poster-bleed\) \* 2\)/);
   assert.match(css, /\.globe-filmstrip__artboard \{[^}]*position:\s*absolute/);
+  assert.match(css, /\.globe-filmstrip__artboard \{[^}]*width:\s*100%/);
+  assert.match(css, /\.globe-filmstrip__frame, \.globe-filmstrip__caption \{[^}]*width:\s*clamp\(128px, 33vw, 220px\)/);
   assert.match(css, /\.globe-filmstrip__artboard \{[^}]*height:\s*100%/);
   assert.doesNotMatch(css, /globe-filmstrip__skin|background-position-x/);
   assert.doesNotMatch(css, /#2a211e/i, 'the film color must stay in the generated path, not a backing fill');

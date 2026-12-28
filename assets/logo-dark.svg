@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="548" height="550" viewBox="0 0 548 550">
+  <title>Logo (dark)</title>
+  <desc>1:1 vector restoration of the dark logo from the uploaded image. Canvas matches the icon size in the source (548x550); corners outside the rounded square are transparent.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#232221"/><stop offset="1" stop-color="#121211"/></linearGradient>
+    <linearGradient id="dark" gradientUnits="userSpaceOnUse" x1="150" y1="125" x2="330" y2="445"><stop offset="0" stop-color="#504c46"/><stop offset="1" stop-color="#35322f"/></linearGradient>
+    <linearGradient id="tri" gradientUnits="userSpaceOnUse" x1="220" y1="363" x2="351" y2="440"><stop offset="0" stop-color="#5a564f"/><stop offset="1" stop-color="#35322f"/></linearGradient>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="211" y1="125" x2="423" y2="445"><stop offset="0" stop-color="#c79a6a"/><stop offset="0.6" stop-color="#e0b889"/><stop offset="1" stop-color="#d3a97a"/></linearGradient>
+  </defs>
+  <rect id="icon-background" x="0" y="0" width="548" height="550" rx="128" fill="url(#bg)"/>
+  <path id="left-face" fill="url(#dark)" d="M211,125 L140,164 Q126,172 126,193 L126,404 Q126,412 133,408 L204,366 Q211,362 211,348 Z"/>
+  <path id="gold-ribbon" fill="url(#gold)" d="M211,125 L405,238 Q423,248 423,270 L423,403 Q423,418 408,426 L372,442 Q353,448 351,428 L351,298 Q351,285 338,278 L211,204 Z"/>
+  <path id="play-triangle" fill="url(#tri)" d="M232,355 L336,293 Q351,285 351,303 L351,436 Q351,444 343,440 L232,372 Q215,364 232,355 Z"/>
+  <path id="sparkle" fill="#ca9e6c" d="M415,113 Q419,144 449,148 Q419,152 415,184 Q411,152 381,148 Q411,144 415,113 Z"/>
+</svg>

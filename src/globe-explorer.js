@@ -1,13 +1,13 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261228-126';
-import { releaseYear } from './statistics.js?v=20261228-126';
-import { filmstripArtworkMarkup, filmstripPosterStyle } from './filmstrip-artwork.js?v=20261228-126';
+import { escapeHTML, filmPoster } from './dom.js?v=20261228-131';
+import { releaseYear } from './statistics.js?v=20261228-131';
+import { filmstripArtworkMarkup, filmstripPosterStyle } from './filmstrip-artwork.js?v=20261228-131';
 import {
   createGlobeRenderer,
   globeInitialRotation,
   globeRegionRotation,
   clampGlobeZoom,
   clampGlobeTilt
-} from './globe-engine.js?v=20261228-126';
+} from './globe-engine.js?v=20261228-131';
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const RESET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>';
@@ -269,10 +269,9 @@ export function openGlobeExplorer({
     dialog.innerHTML =
       '<div class="globe-filmstrip">' +
         '<header class="globe-filmstrip__header">' +
-          '<div><p class="globe-filmstrip__eyebrow">电影名片</p>' +
-            '<h2 class="globe-filmstrip__title" id="globe-filmstrip-title">' + escapeHTML(group.label) +
-              '<span class="globe-filmstrip__count">' + groupFilms.length + ' 部电影</span></h2></div>' +
-          '<button class="globe-filmstrip__close" type="button" data-globe-filmstrip-close aria-label="关闭电影名片">' + CLOSE_ICON + '</button>' +
+          '<h2 class="globe-filmstrip__title" id="globe-filmstrip-title">' + escapeHTML(group.label) +
+            '<span class="globe-filmstrip__count">' + groupFilms.length + ' 部电影</span></h2>' +
+          '<button class="globe-filmstrip__close" type="button" data-globe-filmstrip-close aria-label="关闭胶卷">' + CLOSE_ICON + '</button>' +
         '</header>' +
         '<div class="globe-filmstrip__scroller" tabindex="0" role="region" aria-label="' + escapeHTML(group.label) + '的电影海报，可左右滚动">' +
           '<div class="globe-filmstrip__track">' +
@@ -280,7 +279,6 @@ export function openGlobeExplorer({
             '<div class="globe-filmstrip__caption-row">' + captions + '</div>' +
           '</div>' +
         '</div>' +
-        '<p class="globe-filmstrip__hint">左右滑动查看电影海报</p>' +
       '</div>';
     overlay.append(dialog);
     filmstripDialog = dialog;

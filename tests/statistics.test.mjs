@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { renderAge } from '../src/stats-page.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
@@ -78,6 +79,45 @@ test('film age averages viewing records, excludes missing years, and keeps the o
   assert.equal(summarizeAge([]).average, null);
 });
 
+test('release decades include both boundaries and keep rewatches in the release decade', () => {
+  const entries = [1999, 2000, 2009, 2010].map(year => ({
+    film: { year }, viewing: { watchedOn: '2024-01-01' }
+  }));
+  entries.push({ film: entries[1].film, viewing: { watchedOn: '2019-05-01' } });
+  entries.push({ film: entries[1].film, viewing: { watchedOn: '' } });
+  const stats = summarizeAge(entries);
+  assert.equal(stats.eligibleCount, 5);
+  assert.deepEqual(stats.decades, [
+    { decade: 1990, count: 1 }, { decade: 2000, count: 3 }, { decade: 2010, count: 1 }
+  ]);
+  const html = renderAge(stats);
+  assert.match(html, /is-peak" title="2000–2009 年 · 3 场"/);
+  assert.match(html, /1990s.*2000s.*2010s/);
+});
+
+test('film age displays a static distribution and explains the calculation even without data', () => {
+  const html = renderAge(summarizeAll(films, viewings).age);
+  assert.match(html, /上映年代分布，1950 至 1959 年 1 场，1960 至 1969 年 0 场/);
+  assert.match(html, /1950s.*1960s.*1970s.*1980s.*1990s.*2000s.*2010s.*2020s.*2030s/);
+  assert.doesNotMatch(html, /当年上映|20 年以上/);
+  assert.match(html, /全部观影 · 10 场/);
+  assert.match(html, /上映最早的一部.*十二怒汉.*1957 年上映 · 2026 年观看/);
+  assert.doesNotMatch(html, /<button|<a |data-stats-film-id/);
+  const empty = renderAge(summarizeAge([]));
+  assert.doesNotMatch(empty, /stats-age__chart|上映最早的一部|NaN/);
+  for (const markup of [html, empty]) {
+    assert.match(markup, /片龄 = 观看年份 − 上映年份/);
+    assert.doesNotMatch(markup, /计入统计|重看单独计算|年份不全/);
+  }
+});
+
+test('the earliest release shows its poster and latest viewing year without selecting a bar', () => {
+  const film = { title: 'A & B', year: '1962', posterUrl: '/poster.jpg' };
+  const html = renderAge(summarizeAge(['2020-01-01', '2024-06-03'].map(watchedOn => ({ film, viewing: { watchedOn } }))));
+  assert.ok(html.includes('src="/poster.jpg"'));
+  assert.match(html, /A &amp; B.*1962 年上映 · 2024 年观看/);
+});
+
 test('all-time summary counts every viewing independently of the calendar period', () => {
   const all = summarizeAll(films, viewings);
   assert.equal(all.entries.length, 11);
@@ -137,6 +177,8 @@ test('statistics page is wired to an icon-only history entry and cached with the
   assert.match(sw, /\.\/src\/world-map-data\.js\?v=/);
   assert.match(sw, /\.\/assets\/clapperboard-reel-logo-gray\.svg\?v=/);
   assert.match(statsPage, /data-stats-journey-year/);
+  assert.match(statsPage, /id="stats-journey-title">银幕旅程<\/h2><\/div>'/);
+  assert.doesNotMatch(statsPage, /球体世界地图/, 'journey card has no map subtitle');
   assert.match(statsPage, /renderOverview\(all\)/);
   assert.match(statsPage, /renderJourney\(years\)/);
   assert.match(statsPage, /全部观影/);
@@ -146,9 +188,6 @@ test('statistics page is wired to an icon-only history entry and cached with the
   assert.doesNotMatch(statsCss, /\.stats-period__arrow|\.stats-calendar__nav/);
   assert.match(statsPage, /data-stats-view="year"/);
   assert.match(statsPage, /data-stats-month="/);
-  assert.match(statsPage, /decade\.decade \+ 's/);
-  assert.match(statsPage, /stats-age__chart-head/);
-  assert.match(statsPage, /片龄 = 观看年份 − 上映年份/);
   assert.doesNotMatch(statsPage, /平均上映于/);
   assert.doesNotMatch(statsCss, /\.stats-age__sub/);
 });

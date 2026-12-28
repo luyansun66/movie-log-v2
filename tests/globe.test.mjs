@@ -78,6 +78,8 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(explorer, /globe-filmstrip__scroller/);
   assert.doesNotMatch(explorer, /globe-filmstrip__skin/);
   assert.match(explorer, /globe-filmstrip__caption-row/);
+  assert.doesNotMatch(explorer, /电影名片|左右滑动查看电影海报/);
+  assert.match(statsCss, /\.globe-filmstrip__caption \{[^}]*text-align:\s*center/);
   assert.match(explorer, /filmstripArtworkMarkup\(groupFilms\.length\)/);
   assert.match(explorer, /filmstripPosterStyle\(\)/);
   assert.match(explorer, /globe-filmstrip__film-title/);

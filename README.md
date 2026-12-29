@@ -14,7 +14,7 @@ node server.mjs
 
 旧版若在本机运行，请使用不同端口（例如 4173），让两个版本各自在独立 origin 下运行。不要把此目录挂在旧版服务器的子路径下：子路径共享 IndexedDB、Cache Storage 和 Service Worker 控制范围。
 
-改动前端资源后，请整体递增资产版本号（当前为 20261228-133），并同步更新 `index.html` 的资源 URL、`src` 内 import 查询串、`manifest.webmanifest` 的图标 URL 和 `sw.js` 的 `SHELL` / `CACHE_NAME`，避免手机上命中新旧混合缓存。
+改动前端资源后，请整体递增资产版本号（当前为 20261229-134），并同步更新 `index.html` 的资源 URL、`src` 内 import 查询串、`manifest.webmanifest` 的图标 URL 和 `sw.js` 的 `SHELL` / `CACHE_NAME`，避免手机上命中新旧混合缓存。
 
 部署时使用单独的主机名或子域名。备份格式标记为 `mujian-modern-archive`，版本为 1；导入器只接受该格式。
 
@@ -26,8 +26,8 @@ GitHub Pages 版通过独立的 HTTPS 后端完成站内搜索、资料自动填
 
 前端保留在原 GitHub Pages 网址，Cloudflare 只运行豆瓣搜索、影片详情和海报代理。使用 Pages 免费额度即可，无需独立服务器、搜索数据库或豆瓣 API Key。Cloudflare 只接收搜索和取资料所需的请求，观影记录和备份仍留在设备上。
 
-1. 在 [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/git-integration/) 创建连接 `luyansun66/movie-log-v2` 的项目。生产分支填 `main`，框架预设选无，构建命令填 `exit 0`，输出目录填 `cloudflare-public`。根目录留空。Cloudflare 会从仓库根目录的 `functions/` 构建接口。
-2. 部署后验证 `/health`，再用真实影片测试搜索、详情和海报。线上接口要求原网站的浏览器来源，可用 `curl -H 'Origin: https://luyansun66.github.io' 'https://<Pages 项目>.pages.dev/api/douban/search?q=Arrival'` 检查搜索。`/health` 只检查后端是否启动，不能确认豆瓣是否可用。
+1. 当前生产项目 `movie-log-v2-search` 使用 Wrangler 直接部署。修改后端后，在仓库根目录登录 Cloudflare，执行 `npx wrangler pages deploy cloudflare-public --project-name movie-log-v2-search --branch main`。推送 GitHub 只会更新前端。若另建项目，也可以用 [Cloudflare Pages Git 集成](https://developers.cloudflare.com/pages/get-started/git-integration/)，生产分支选 `main`，构建命令填 `exit 0`，输出目录填 `cloudflare-public`。
+2. 部署后验证 `/health`，再用真实影片测试搜索、详情和海报。线上接口要求原网站的浏览器来源，可用 `curl -H 'Origin: https://luyansun66.github.io' 'https://movie-log-v2-search.pages.dev/api/douban/search?q=Arrival'` 检查搜索。`/health` 只检查后端是否启动，不能确认豆瓣是否可用。
 3. 验证成功后，把实际的 `https://….pages.dev` 地址写入 `index.html` 的 `douban-api-origin` 标签，更新资产版本后推送。在原网站的「添加电影」里验证搜索并选中一部影片，确认资料和海报填入。
 4. 测试环境如需改用其他前端来源，可设置 `MOVIE_LOG_PAGES_ORIGIN`。默认允许 `https://luyansun66.github.io`。跨域设置允许指定浏览器来源访问，无账号认证能力。
 

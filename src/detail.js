@@ -1,9 +1,9 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261229-134';
-import { openNewViewingSheet } from './detail-editor.js?v=20261229-134';
-import { releaseDateInputValue, releaseDateLabel } from './release-date.js?v=20261229-134';
-import { localDateString, newestViewingFirst, oldestViewingFirst } from './model.js?v=20261229-134';
-import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261229-134';
-import { openPosterCrop } from './poster-crop.js?v=20261229-134';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261229-135';
+import { openNewViewingSheet } from './detail-editor.js?v=20261229-135';
+import { releaseDateInputValue, releaseDateLabel } from './release-date.js?v=20261229-135';
+import { localDateString, newestViewingFirst, oldestViewingFirst } from './model.js?v=20261229-135';
+import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261229-135';
+import { openPosterCrop } from './poster-crop.js?v=20261229-135';
 
 const joined = value => Array.isArray(value) ? value.filter(Boolean).join('、') : String(value || '').trim();
 const listValues = value => (Array.isArray(value) ? value : String(value || '').split(/[,，、\n]/)).map(item => String(item).trim()).filter(Boolean);
@@ -559,19 +559,24 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
 
   function showDeleteConfirmation(viewingId) {
     content.querySelector('.detail-delete-confirm')?.remove();
+    const removesFilm = records.length === 1 && records[0]?.id === viewingId;
     const dialog = document.createElement('div');
     dialog.className = 'detail-delete-confirm';
     dialog.setAttribute('role', 'alertdialog');
     dialog.setAttribute('aria-modal', 'true');
     dialog.setAttribute('aria-labelledby', 'detail-delete-title');
-    dialog.innerHTML = '<div class="detail-delete-confirm__card"><h2 id="detail-delete-title">删除这条观影记录？</h2><p>删除后无法恢复。</p><div><button type="button" data-cancel-delete>取消</button><button type="button" data-confirm-delete>删除记录</button></div></div>';
+    dialog.innerHTML = '<div class="detail-delete-confirm__card"><h2 id="detail-delete-title">' +
+      (removesFilm ? '删除最后一条观影记录？' : '删除这条观影记录？') +
+      '</h2><p>' + (removesFilm ? '这部电影和海报会从片库一并移除，删除后无法恢复。' : '删除后无法恢复。') +
+      '</p><div><button type="button" data-cancel-delete>取消</button><button type="button" data-confirm-delete>' +
+      (removesFilm ? '删除电影和记录' : '删除记录') + '</button></div></div>';
     content.append(dialog);
     const cancel = dialog.querySelector('[data-cancel-delete]');
     cancel.addEventListener('click', () => dialog.remove());
     dialog.addEventListener('click', event => { if (event.target === dialog) dialog.remove(); });
     dialog.querySelector('[data-confirm-delete]').addEventListener('click', async event => {
       event.currentTarget.disabled = true;
-      try { await onDeleteViewing?.(viewingId, false); }
+      try { await onDeleteViewing?.(viewingId, removesFilm); }
       catch (cause) { event.currentTarget.disabled = false; dialog.remove(); showActionError(cause.message || '删除失败，请重试'); }
     });
     cancel.focus();

@@ -89,6 +89,29 @@ test('deleting a viewing keeps its film while deleting a film removes its own re
   assert.equal((await store.listViewings()).length, 0);
 });
 
+test('deleting the last viewing also removes its film, while other films stay in the library', async () => {
+  const localStorage = memoryStorage();
+  const store = createArchiveStore({ indexedDB: null, localStorage });
+  await store.saveFilmAndFirstViewing({ id: 'solo', title: 'Solo', posterUrl: 'https://example.com/solo.jpg' }, { id: 'solo-v1', filmId: 'solo', watchedOn: '2024-02-01' });
+  await store.saveFilmAndFirstViewing({ id: 'repeated', title: 'Repeated' }, { id: 'repeat-v1', filmId: 'repeated', watchedOn: '2024-02-02' });
+  await store.saveViewing({ id: 'repeat-v2', filmId: 'repeated', watchedOn: '2024-02-03' });
+
+  assert.deepEqual(await store.deleteViewingAndPruneFilm('solo-v1'), { filmDeleted: true, filmId: 'solo' });
+  assert.equal((await store.listFilms()).some(film => film.id === 'solo'), false);
+  assert.equal((await store.listViewings()).some(viewing => viewing.filmId === 'solo'), false);
+  assert.deepEqual((await store.listFilms()).map(film => film.id), ['repeated']);
+
+  assert.deepEqual(await store.deleteViewingAndPruneFilm('repeat-v1'), { filmDeleted: false, filmId: 'repeated' });
+  assert.equal((await store.listFilms()).some(film => film.id === 'repeated'), true);
+  assert.deepEqual((await store.listViewings()).map(viewing => viewing.id), ['repeat-v2']);
+
+  assert.deepEqual(await store.deleteViewingAndPruneFilm('repeat-v2'), { filmDeleted: true, filmId: 'repeated' });
+  assert.equal((await store.listFilms()).length, 0);
+  assert.equal((await store.listViewings()).length, 0);
+
+  assert.deepEqual(await store.deleteViewingAndPruneFilm('missing'), { filmDeleted: false, filmId: null });
+});
+
 test('moving a viewing to an earlier date preserves its content and updates history after reopening', async () => {
   const localStorage = memoryStorage();
   const store = createArchiveStore({ indexedDB: null, localStorage });

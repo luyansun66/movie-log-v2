@@ -1,12 +1,12 @@
-import { createArchiveStore } from './store.js?v=20261229-134';
-import { orderedFilms } from './model.js?v=20261229-134';
-import { createNavigation, createNavigationState } from './navigation.js?v=20261229-134';
-import { renderPosterWall } from './poster-wall.js?v=20261229-134';
-import { renderViewingCards } from './viewing-cards.js?v=20261229-134';
-import { openFilmDetail } from './detail.js?v=20261229-134';
-import { renderAddMovies } from './add-movies.js?v=20261229-134';
-import { homeScreenMarkup } from './home-screen.js?v=20261229-134';
-import { openLibrarySearchPanel } from './library-search.js?v=20261229-134';
+import { createArchiveStore } from './store.js?v=20261229-135';
+import { orderedFilms } from './model.js?v=20261229-135';
+import { createNavigation, createNavigationState } from './navigation.js?v=20261229-135';
+import { renderPosterWall } from './poster-wall.js?v=20261229-135';
+import { renderViewingCards } from './viewing-cards.js?v=20261229-135';
+import { openFilmDetail } from './detail.js?v=20261229-135';
+import { renderAddMovies } from './add-movies.js?v=20261229-135';
+import { homeScreenMarkup } from './home-screen.js?v=20261229-135';
+import { openLibrarySearchPanel } from './library-search.js?v=20261229-135';
 
 const store = createArchiveStore();
 const appShell = document.querySelector('#app');
@@ -116,7 +116,7 @@ async function openStatsPage() {
   statsPageOpening = true;
   try {
     const [{ openStatsPagePanel }, { films, viewings }] = await Promise.all([
-      import('./stats-page.js?v=20261229-134'),
+      import('./stats-page.js?v=20261229-135'),
       loadLibraryData()
     ]);
     if (statsPage?.isOpen()) return;
@@ -222,12 +222,13 @@ async function showDetail(film, sourceElement) {
       refreshHistory = true;
       showToast('观影记录已添加');
     },
-    onDeleteViewing: async (viewingId, deleteFilm) => {
+    onDeleteViewing: async viewingId => {
       await detailHandle?.close();
       closeLibrarySearch({ restoreFocus: false });
       closeStatsPage({ restoreFocus: false });
-      if (deleteFilm) await store.deleteFilm(film.id); else await store.deleteViewing(viewingId);
-      if (deleteFilm) await showHome();
+      // Let the store check the remaining records so the film and poster cannot be orphaned.
+      const { filmDeleted } = await store.deleteViewingAndPruneFilm(viewingId);
+      if (filmDeleted) { await showHome(); showToast('观影记录和电影已删除'); }
       else { await showHistory(film.id); showToast('观影记录已删除'); }
     }
   });
@@ -281,5 +282,5 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       location.reload();
     });
   }
-  navigator.serviceWorker.register('./sw.js?v=20261229-134', { scope: './' }).catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=20261229-135', { scope: './' }).catch(() => {});
 }

@@ -1,4 +1,4 @@
-import { normalizeFilm, normalizeViewing } from './model.js?v=20261229-134';
+import { normalizeFilm, normalizeViewing } from './model.js?v=20261229-135';
 
 export const MODERN_DB_NAME = 'mujian-modern-archive-v1';
 export const MODERN_FALLBACK_KEY = 'mujian-modern-archive-fallback-v1';
@@ -209,6 +209,48 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
       const done = transactionDone(tx);
       tx.objectStore('viewings').delete(viewingId);
       await done;
+    },
+    async deleteViewingAndPruneFilm(viewingId) {
+      const db = await database();
+      if (!db) {
+        const data = readFallback();
+        const viewing = data.viewings.find(item => item.id === viewingId);
+        if (!viewing) return { filmDeleted: false, filmId: null };
+        data.viewings = data.viewings.filter(item => item.id !== viewingId);
+        const filmDeleted = !data.viewings.some(item => item.filmId === viewing.filmId)
+          && data.films.some(film => film.id === viewing.filmId);
+        if (filmDeleted) data.films = data.films.filter(film => film.id !== viewing.filmId);
+        writeFallback(data);
+        return { filmDeleted, filmId: viewing.filmId };
+      }
+      // Delete the viewing and check its remaining siblings in one transaction.
+      const tx = db.transaction(['films', 'viewings'], 'readwrite');
+      const done = transactionDone(tx);
+      try {
+        const viewings = tx.objectStore('viewings');
+        const films = tx.objectStore('films');
+        const viewing = await requestResult(viewings.get(viewingId));
+        if (!viewing) {
+          await done;
+          return { filmDeleted: false, filmId: null };
+        }
+        viewings.delete(viewingId);
+        const remaining = await requestResult(viewings.index('filmId').getAll(viewing.filmId));
+        let filmDeleted = false;
+        if (!remaining.some(item => item.id !== viewingId)) {
+          const film = await requestResult(films.get(viewing.filmId));
+          if (film) {
+            films.delete(viewing.filmId);
+            filmDeleted = true;
+          }
+        }
+        await done;
+        return { filmDeleted, filmId: viewing.filmId };
+      } catch (error) {
+        try { tx.abort(); } catch { /* Already aborted by IndexedDB. */ }
+        await done.catch(() => {});
+        throw error;
+      }
     },
     async deleteFilm(filmId) {
       const db = await database();

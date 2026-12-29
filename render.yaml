@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: movie-log-v2-search
+    runtime: node
+    plan: free
+    buildCommand: node --check server.mjs
+    startCommand: node server.mjs
+    healthCheckPath: /health
+    autoDeployTrigger: off
+    envVars:
+      - key: NODE_VERSION
+        value: 24.15.0
+      - key: HOST
+        value: 0.0.0.0
+      - key: MOVIE_LOG_PAGES_ORIGIN
+        value: https://luyansun66.github.io

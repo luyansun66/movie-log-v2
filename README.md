@@ -14,11 +14,19 @@ node server.mjs
 
 旧版若在本机运行，请使用不同端口（例如 4173），让两个版本各自在独立 origin 下运行。不要把此目录挂在旧版服务器的子路径下：子路径共享 IndexedDB、Cache Storage 和 Service Worker 控制范围。
 
-改动前端资源后，请整体递增资产版本号（当前为 20261228-132），并同步更新 `index.html` 的资源 URL、`src` 内 import 查询串、`manifest.webmanifest` 的图标 URL 和 `sw.js` 的 `SHELL` / `CACHE_NAME`，避免手机上命中新旧混合缓存。
+改动前端资源后，请整体递增资产版本号（当前为 20261228-133），并同步更新 `index.html` 的资源 URL、`src` 内 import 查询串、`manifest.webmanifest` 的图标 URL 和 `sw.js` 的 `SHELL` / `CACHE_NAME`，避免手机上命中新旧混合缓存。
 
 部署时使用单独的主机名或子域名。备份格式标记为 `mujian-modern-archive`，版本为 1；导入器只接受该格式。
 
 ## 豆瓣搜索实验（非官方）
+
+GitHub Pages 版通过独立的 HTTPS 后端完成站内搜索、资料自动填写和海报加载。观影档案、评分和备注仍保存在原网址的浏览器里。底部导航旁的片库搜索始终在设备上运行。
+
+### 部署 GitHub Pages 的搜索后端
+
+1. 从 [Render 部署入口](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fluyansun66%2Fmovie-log-v2) 部署仓库的 `render.yaml`。配置使用免费 Web Service，只提供搜索 API 和健康检查，无需数据库。免费实例闲置后会休眠，首次搜索可能等约一分钟。
+2. 等部署成功后，把实际的 HTTPS 服务地址写入 `index.html` 的 `douban-api-origin` 标签。保留原 GitHub Pages 网址，更新资产版本后推送，即可从原站点测试搜索和自动填写。
+3. 如果将来迁移站点，需要同步调整前端的托管域名判断和后端的 `MOVIE_LOG_PAGES_ORIGIN`。跨域设置允许指定浏览器来源访问，不是账号认证。
 
 添加页的「豆瓣实验数据」搜索通过 `server.mjs` 的三个接口代理读取豆瓣移动网页：`/api/douban/search`、`/api/douban/movie/:id`、`/api/douban/image`。它不需要 API 密钥，但**不是豆瓣授权的接口**，可能因安全验证、限流、字段变化或页面改版随时失效。请仅用于个人低频查询，不要批量抓取；本实验不会绕过验证码、登录或其他访问限制。若以后公开使用，应替换为有授权的数据源。
 

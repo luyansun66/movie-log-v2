@@ -4,12 +4,24 @@ import { readFile } from 'node:fs/promises';
 import {
   doubanAutofillValues,
   doubanImageProxyUrl,
+  doubanApiOrigin,
   normalizeDoubanMovie,
   normalizeDoubanSearch,
   parseDoubanReleaseDate
 } from '../src/douban.js';
 
 const poster = 'https://img3.doubanio.com/view/photo/m_ratio_poster/public/p2545472803.jpg';
+
+test('only GitHub Pages uses the configured HTTPS search origin', () => {
+  const site = 'luyansun66.github.io';
+  const api = 'https://search.example.com';
+  assert.equal(doubanApiOrigin(api + '/', site), api);
+  assert.equal(doubanApiOrigin(api, '127.0.0.1'), '');
+  assert.equal(doubanApiOrigin(api, 'example.github.io.example.com'), '');
+  for (const invalid of ['', 'http://example.com', api + '/a', api + '?q=x', api + '#z', 'https://user:pass@search.example.com']) {
+    assert.equal(doubanApiOrigin(invalid, site), '');
+  }
+});
 
 test('Douban search keeps only usable movie candidates and builds a proxy image URL', () => {
   const results = normalizeDoubanSearch({

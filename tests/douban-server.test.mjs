@@ -5,8 +5,8 @@ import { createMovieLogServer } from '../server.mjs';
 const realFetch = globalThis.fetch;
 const jsonResponse = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 
-async function withServer(fetchImpl, run) {
-  const server = createMovieLogServer({ fetchImpl });
+async function withServer(fetchImpl, run, options = {}) {
+  const server = createMovieLogServer({ fetchImpl, ...options });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -103,4 +103,40 @@ test('the same server still serves the app shell and refuses traversal paths', a
     const missing = await realFetch(base + '/%2e%2e/package.json');
     assert.equal(missing.status, 404);
   });
+});
+
+test('the Pages search server exposes only its API and accepts requests from the configured site', async () => {
+  const pagesOrigin = 'https://luyansun66.github.io';
+  const upstream = [];
+  await withServer(async (url, init) => {
+    upstream.push(String(url));
+    if (url.includes('doubanio.com')) {
+      assert.equal(init.redirect, 'error');
+      return new Response(new Uint8Array([255, 216, 255, 217]), { headers: { 'content-type': 'image/jpeg' } });
+    }
+    if (url.endsWith('/movie/12')) return jsonResponse({ id: '12', title: '降临', year: '2016' });
+    return jsonResponse({ subjects: { items: [] } });
+  }, async base => {
+    assert.deepEqual(await (await realFetch(base + '/health')).json(), { ok: true });
+    assert.equal((await realFetch(base + '/')).status, 404);
+    const search = '/api/douban/search?q=Arrival';
+    for (const headers of [{}, { Origin: 'https://another-site.example' }]) {
+      const response = await realFetch(base + search, { headers });
+      assert.equal(response.status, 403);
+      assert.equal(response.headers.get('access-control-allow-origin'), null);
+      assert.equal(response.headers.get('vary'), 'Origin');
+    }
+    assert.equal(upstream.length, 0);
+    const headers = { Origin: pagesOrigin };
+    for (const path of [search, '/api/douban/movie/12', '/api/douban/image?url=https%3A%2F%2Fimg3.doubanio.com%2Fp.jpg']) {
+      const response = await realFetch(base + path, { headers });
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('access-control-allow-origin'), pagesOrigin);
+      assert.equal(response.headers.get('vary'), 'Origin');
+    }
+    assert.equal(upstream.length, 3);
+    const invalid = await realFetch(base + '/api/douban/search', { headers });
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.headers.get('access-control-allow-origin'), pagesOrigin);
+  }, { pagesOrigin });
 });

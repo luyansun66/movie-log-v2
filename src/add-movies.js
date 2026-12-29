@@ -1,9 +1,9 @@
-import { escapeHTML, icon } from './dom.js?v=20261228-132';
-import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261228-132';
-import { openPosterCrop } from './poster-crop.js?v=20261228-132';
-import { formatCalendarDate, releaseDateLabel } from './release-date.js?v=20261228-132';
-import { mountGlassButton } from './liquid-glass-button.js?v=20261228-132';
-import { doubanAutofillValues, doubanImageProxyUrl, getDoubanMovie, searchDouban } from './douban.js?v=20261228-132';
+import { escapeHTML, icon } from './dom.js?v=20261228-133';
+import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261228-133';
+import { openPosterCrop } from './poster-crop.js?v=20261228-133';
+import { formatCalendarDate, releaseDateLabel } from './release-date.js?v=20261228-133';
+import { mountGlassButton } from './liquid-glass-button.js?v=20261228-133';
+import { doubanAutofillValues, doubanImageProxyUrl, doubanApiOrigin, getDoubanMovie, searchDouban } from './douban.js?v=20261228-133';
 
 const id = prefix => prefix + '-' + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36));
 const today = () => {
@@ -320,7 +320,7 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
         results.innerHTML = candidates.map(candidate => {
           const poster = doubanImageProxyUrl(candidate.poster);
           return '<li class="film-result-item"><button class="film-result" type="button" data-douban-id="' + escapeHTML(candidate.id) + '" data-douban-title="' + escapeHTML(candidate.title) + '" aria-pressed="false">' +
-            (poster ? '<img class="film-result__poster" src="' + escapeHTML(poster) + '" alt="" loading="lazy">' : '<span class="film-result__poster film-result__poster--empty" aria-hidden="true"></span>') +
+            (poster ? '<img class="film-result__poster" src="' + escapeHTML(poster) + '" alt="" loading="lazy" crossorigin="anonymous" referrerpolicy="no-referrer">' : '<span class="film-result__poster film-result__poster--empty" aria-hidden="true"></span>') +
             '<span class="film-result__copy"><span class="film-result__title">' + escapeHTML(candidate.title) + (candidate.year ? ' <span class="film-result__year">' + escapeHTML(candidate.year) + '</span>' : '') + '</span>' +
             (candidate.subtitle ? '<span class="film-result__meta">' + escapeHTML(candidate.subtitle) + '</span>' : '') +
             '</span><span class="film-result__pick" aria-hidden="true">选择</span></button></li>';
@@ -338,7 +338,7 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
         results.removeAttribute('aria-busy');
         searchButton.disabled = true;
         searchButton.textContent = '搜索中…';
-        setStatus('正在搜索豆瓣…');
+        setStatus(doubanApiOrigin() ? '正在搜索豆瓣…首次连接可能需要约一分钟。' : '正在搜索豆瓣…');
         try {
           const candidates = await searchDouban(query, { signal });
           if (!currentRequest(sequence)) return;
@@ -366,7 +366,7 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
           return { changed: false, error: '' };
         }
         try {
-          const response = await fetch(doubanImageProxyUrl(movie.poster), { signal, cache: 'no-store' });
+          const response = await fetch(doubanImageProxyUrl(movie.poster), { signal, cache: 'no-store', referrerPolicy: 'no-referrer' });
           if (!response.ok) throw new Error('海报读取失败');
           const blob = await response.blob();
           if (!blob.type.startsWith('image/')) throw new Error('海报读取失败');

@@ -34,7 +34,23 @@ export function isDoubanImageUrl(value) {
 }
 
 export function doubanImageProxyUrl(value) {
-  return isDoubanImageUrl(value) ? '/api/douban/image?url=' + encodeURIComponent(value) : '';
+  if (!isDoubanImageUrl(value)) return '';
+  const origin = doubanApiOrigin();
+  if (!origin && isGitHubPages()) return '';
+  return origin + '/api/douban/image?url=' + encodeURIComponent(value);
+}
+
+function isGitHubPages(hostname = globalThis.location?.hostname) {
+  return hostname?.endsWith('.github.io') ?? false;
+}
+
+export function doubanApiOrigin(config = globalThis.document?.querySelector('meta[name="douban-api-origin"]')?.content, hostname = globalThis.location?.hostname) {
+  if (!isGitHubPages(hostname) || !config) return '';
+  try {
+    const url = new URL(config);
+    if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return '';
+    return url.origin;
+  } catch { return ''; }
 }
 
 /**
@@ -120,22 +136,27 @@ export function doubanAutofillValues(movie) {
   };
 }
 
-const SEARCH_UNAVAILABLE = '联网搜索服务不可用，请确认已用 node server.mjs 启动应用。';
-
 async function doubanJson(path, { signal } = {}) {
+  const origin = doubanApiOrigin();
+  const hosted = isGitHubPages();
+  if (hosted && !origin) throw new Error('线上搜索服务尚未接入，仍可手动填写影片资料。');
+  const unavailable = hosted
+    ? '线上搜索服务暂时无法连接，请稍后重试或手动填写。'
+    : '联网搜索服务不可用，请确认已用 node server.mjs 启动应用。';
   let response;
   try {
-    response = await fetch(path, { signal, headers: { Accept: 'application/json' }, cache: 'no-store' });
+    response = await fetch(origin + path, { signal, headers: { Accept: 'application/json' }, cache: 'no-store', referrerPolicy: 'no-referrer' });
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
-    throw new Error(SEARCH_UNAVAILABLE);
+    throw new Error(unavailable);
   }
   let payload;
   try {
     if (!(response.headers.get('content-type') || '').includes('application/json')) throw new Error('not json');
     payload = await response.json();
-  } catch {
-    throw new Error(SEARCH_UNAVAILABLE);
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    throw new Error(unavailable);
   }
   if (!response.ok) throw new Error(text(payload?.error) || '搜索暂时不可用，请稍后重试或手动填写。');
   return payload;

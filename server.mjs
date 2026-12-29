@@ -106,31 +106,42 @@ async function imageRoute(url, res, fetchImpl) {
   try {
     response = await fetchImpl(source, {
       headers: { ...DOUBAN_HEADERS, Accept: 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8', Referer: 'https://movie.douban.com/' },
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(12000),
+      redirect: 'error'
     });
   } catch {
     return sendJson(res, 502, { error: '海报读取失败，请手动添加海报。' });
   }
   if (!response.ok || !isDoubanImageUrl(response.url || source)) return sendJson(res, 502, { error: '海报读取失败，请手动添加海报。' });
   const type = response.headers.get('content-type') || '';
-  if (!type.startsWith('image/')) return sendJson(res, 502, { error: '海报读取失败，请手动添加海报。' });
-  if (Number(response.headers.get('content-length') || 0) > MAX_IMAGE_BYTES) {
-    return sendJson(res, 413, { error: '海报文件过大，请手动添加海报。' });
+  if (!/^image\/(?:jpeg|png|webp|gif|avif|apng)(?:;|$)/i.test(type)) {
+    await response.body?.cancel().catch(() => {});
+    return sendJson(res, 502, { error: '海报读取失败，请手动添加海报。' });
   }
-  let bytes;
+  const chunks = [];
+  let length = 0;
   try {
-    bytes = Buffer.from(await response.arrayBuffer());
+    if (Number(response.headers.get('content-length') || 0) > MAX_IMAGE_BYTES) {
+      await response.body?.cancel();
+      return sendJson(res, 413, { error: '海报文件过大，请手动添加海报。' });
+    }
+    for await (const chunk of response.body || []) {
+      length += chunk.byteLength;
+      if (length > MAX_IMAGE_BYTES) return sendJson(res, 413, { error: '海报文件过大，请手动添加海报。' });
+      chunks.push(chunk);
+    }
   } catch {
     return sendJson(res, 502, { error: '海报读取失败，请手动添加海报。' });
   }
-  if (!bytes.length) return sendJson(res, 502, { error: '海报读取失败，请手动添加海报。' });
-  if (bytes.length > MAX_IMAGE_BYTES) return sendJson(res, 413, { error: '海报文件过大，请手动添加海报。' });
+  if (!length) return sendJson(res, 502, { error: '海报读取失败，请手动添加海报。' });
   res.writeHead(200, {
     'Content-Type': type,
-    'Content-Length': bytes.length,
+    'Content-Length': length,
+    'X-Content-Type-Options': 'nosniff',
+    ...(res.hasHeader('Access-Control-Allow-Origin') ? { 'Cross-Origin-Resource-Policy': 'cross-origin' } : {}),
     'Cache-Control': 'public, max-age=86400'
   });
-  res.end(bytes);
+  res.end(Buffer.concat(chunks, length));
 }
 
 async function apiRoute(req, res, url, fetchImpl) {
@@ -176,12 +187,21 @@ async function staticRoute(req, res, url) {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 
-export function createMovieLogServer({ fetchImpl = globalThis.fetch } = {}) {
+export function createMovieLogServer({ fetchImpl = globalThis.fetch, pagesOrigin = '' } = {}) {
   return http.createServer(async (req, res) => {
     try {
       let url;
       try { url = new URL(req.url, 'http://localhost'); } catch { return sendText(res, 400, 'Bad Request'); }
-      if (url.pathname.startsWith('/api/')) return await apiRoute(req, res, url, fetchImpl);
+      if (pagesOrigin && url.pathname === '/health' && req.method === 'GET') return sendJson(res, 200, { ok: true });
+      if (url.pathname.startsWith('/api/')) {
+        if (pagesOrigin) {
+          res.setHeader('Vary', 'Origin');
+          if (req.headers.origin !== pagesOrigin) return sendJson(res, 403, { error: '该来源不能使用搜索服务。' });
+          res.setHeader('Access-Control-Allow-Origin', pagesOrigin);
+        }
+        return await apiRoute(req, res, url, fetchImpl);
+      }
+      if (pagesOrigin) return sendText(res, 404, 'Not Found');
       return await staticRoute(req, res, url);
     } catch (error) {
       console.error('[server]', error);
@@ -192,7 +212,7 @@ export function createMovieLogServer({ fetchImpl = globalThis.fetch } = {}) {
 }
 
 export function startServer({ host = process.env.HOST || DEFAULT_HOST, port = Number(process.env.PORT) || DEFAULT_PORT } = {}) {
-  const server = createMovieLogServer();
+  const server = createMovieLogServer({ pagesOrigin: process.env.MOVIE_LOG_PAGES_ORIGIN });
   server.listen(port, host, () => {
     console.log(`幕间已启动：http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}/`);
     console.log('联网搜索是豆瓣非官方实验功能，仅供个人低频使用。');

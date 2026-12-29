@@ -128,6 +128,20 @@ test('deleting the last viewing also removes its film, while other films stay in
   assert.deepEqual(await store.deleteViewingAndPruneFilm('missing'), { filmDeleted: false, filmId: null });
 });
 
+test('legacy films left without any viewings are pruned while valid library data stays', async () => {
+  const localStorage = memoryStorage();
+  const store = createArchiveStore({ indexedDB: null, localStorage });
+  await store.saveFilm({ id: 'orphan', title: '罗小黑战记2', posterDataUrl: 'data:image/jpeg;base64,legacy' });
+  await store.saveFilmAndFirstViewing({ id: 'valid', title: '电影一' }, { id: 'v1', filmId: 'valid', watchedOn: '2024-02-01' });
+  await store.saveViewing({ id: 'v2', filmId: 'valid', watchedOn: '2024-02-02' });
+
+  assert.deepEqual(await store.pruneOrphanFilms(), [{ id: 'orphan', title: '罗小黑战记2' }]);
+  assert.deepEqual(await store.pruneOrphanFilms(), []);
+  const reopened = createArchiveStore({ indexedDB: null, localStorage });
+  assert.deepEqual((await reopened.listFilms()).map(film => [film.id, film.title]), [['valid', '电影一']]);
+  assert.deepEqual((await reopened.listViewings()).map(viewing => viewing.id), ['v1', 'v2']);
+});
+
 test('moving a viewing to an earlier date preserves its content and updates history after reopening', async () => {
   const localStorage = memoryStorage();
   const store = createArchiveStore({ indexedDB: null, localStorage });

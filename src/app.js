@@ -1,8 +1,8 @@
-import { createArchiveStore } from './store.js?v=20261229-141';
-import { orderedFilms } from './model.js?v=20261229-141';
-import { createNavigation, createNavigationState } from './navigation.js?v=20261229-141';
-import { renderPosterWall } from './poster-wall.js?v=20261229-141';
-import { homeScreenMarkup } from './home-screen.js?v=20261229-141';
+import { createArchiveStore } from './store.js?v=20261229-142';
+import { orderedFilms } from './model.js?v=20261229-142';
+import { createNavigation, createNavigationState } from './navigation.js?v=20261229-142';
+import { renderPosterWall } from './poster-wall.js?v=20261229-142';
+import { homeScreenMarkup } from './home-screen.js?v=20261229-142';
 
 function lazyModule(loader) {
   let promise;
@@ -12,10 +12,10 @@ function lazyModule(loader) {
   };
 }
 
-const loadViewingCards = lazyModule(() => import('./viewing-cards.js?v=20261229-141'));
-const loadFilmDetail = lazyModule(() => import('./detail.js?v=20261229-141'));
-const loadAddMovies = lazyModule(() => import('./add-movies.js?v=20261229-141'));
-const loadLibrarySearch = lazyModule(() => import('./library-search.js?v=20261229-141'));
+const loadViewingCards = lazyModule(() => import('./viewing-cards.js?v=20261229-142'));
+const loadFilmDetail = lazyModule(() => import('./detail.js?v=20261229-142'));
+const loadAddMovies = lazyModule(() => import('./add-movies.js?v=20261229-142'));
+const loadLibrarySearch = lazyModule(() => import('./library-search.js?v=20261229-142'));
 
 const store = createArchiveStore();
 const appShell = document.querySelector('#app');
@@ -126,7 +126,7 @@ async function openStatsPage() {
   statsPageOpening = true;
   try {
     const [{ openStatsPagePanel }, { films, viewings }] = await Promise.all([
-      import('./stats-page.js?v=20261229-141'),
+      import('./stats-page.js?v=20261229-142'),
       loadLibraryData()
     ]);
     if (statsPage?.isOpen()) return;
@@ -319,10 +319,21 @@ function registerServiceWorker() {
       location.reload();
     });
   }
-  navigator.serviceWorker.register('./sw.js?v=20261229-141', { scope: './' })
+  navigator.serviceWorker.register('./sw.js?v=20261229-142', { scope: './' })
     .then(registration => registration.update())
     .catch(() => {});
 }
 
+async function pruneLegacyOrphanFilms() {
+  try {
+    return await store.pruneOrphanFilms();
+  } catch (error) {
+    console.error('清理旧版本遗留的无观影记录电影失败', error);
+    return [];
+  }
+}
+
 registerServiceWorker();
+const orphanedFilms = await pruneLegacyOrphanFilms();
 await showHome();
+if (orphanedFilms.length) showToast('已清理旧版本遗留的失效海报');

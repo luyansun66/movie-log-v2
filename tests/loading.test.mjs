@@ -42,6 +42,12 @@ test('a visible loading state and an update check cover cold starts and deployed
   assert.match(html, /class="boot-loading" role="status"/);
   assert.match(html, /正在整理片库…/);
   assert.match(css, /\.boot-loading \{/);
-  assert.match(app, /registerServiceWorker\(\);\s*await showHome\(\);/);
+  assert.match(app, /registerServiceWorker\(\);\s*const orphanedFilms = await pruneLegacyOrphanFilms\(\);\s*await showHome\(\);/);
   assert.match(app, /registration\.update\(\)/);
+});
+
+test('legacy orphan films are cleaned before the poster wall is rendered', async () => {
+  const app = await read('src/app.js');
+  assert.match(app, /const orphanedFilms = await pruneLegacyOrphanFilms\(\);\s*await showHome\(\);\s*if \(orphanedFilms\.length\) showToast/);
+  assert.match(app, /store\.pruneOrphanFilms\(\)/);
 });

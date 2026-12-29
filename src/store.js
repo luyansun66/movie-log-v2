@@ -1,4 +1,4 @@
-import { normalizeFilm, normalizeViewing } from './model.js?v=20261229-141';
+import { normalizeFilm, normalizeViewing } from './model.js?v=20261229-142';
 
 export const MODERN_DB_NAME = 'mujian-modern-archive-v1';
 export const MODERN_FALLBACK_KEY = 'mujian-modern-archive-fallback-v1';
@@ -246,6 +246,38 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
         }
         await done;
         return { filmDeleted, filmId: viewing.filmId };
+      } catch (error) {
+        try { tx.abort(); } catch { /* Already aborted by IndexedDB. */ }
+        await done.catch(() => {});
+        throw error;
+      }
+    },
+    async pruneOrphanFilms() {
+      const db = await database();
+      if (!db) {
+        const data = readFallback();
+        const viewedFilmIds = new Set(data.viewings.map(viewing => viewing.filmId));
+        const orphaned = data.films.filter(film => !viewedFilmIds.has(film.id));
+        if (orphaned.length) {
+          data.films = data.films.filter(film => viewedFilmIds.has(film.id));
+          writeFallback(data);
+        }
+        return orphaned.map(({ id, title }) => ({ id, title }));
+      }
+      const tx = db.transaction(['films', 'viewings'], 'readwrite');
+      const done = transactionDone(tx);
+      try {
+        const films = tx.objectStore('films');
+        const viewings = tx.objectStore('viewings');
+        const [allFilms, allViewings] = await Promise.all([
+          requestResult(films.getAll()),
+          requestResult(viewings.getAll())
+        ]);
+        const viewedFilmIds = new Set(allViewings.map(viewing => viewing.filmId));
+        const orphaned = allFilms.filter(film => !viewedFilmIds.has(film.id));
+        for (const film of orphaned) films.delete(film.id);
+        await done;
+        return orphaned.map(({ id, title }) => ({ id, title }));
       } catch (error) {
         try { tx.abort(); } catch { /* Already aborted by IndexedDB. */ }
         await done.catch(() => {});

@@ -1,9 +1,9 @@
-import { escapeHTML, icon } from './dom.js?v=20261229-135';
-import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261229-135';
-import { openPosterCrop } from './poster-crop.js?v=20261229-135';
-import { formatCalendarDate, releaseDateLabel } from './release-date.js?v=20261229-135';
-import { mountGlassButton } from './liquid-glass-button.js?v=20261229-135';
-import { doubanAutofillValues, doubanImageProxyUrl, doubanApiOrigin, getDoubanMovie, searchDouban } from './douban.js?v=20261229-135';
+import { escapeHTML, icon } from './dom.js?v=20261229-139';
+import { posterSourceDataUrl, posterStyle } from './poster.js?v=20261229-139';
+import { openPosterCrop } from './poster-crop.js?v=20261229-139';
+import { formatCalendarDate, releaseDateLabel } from './release-date.js?v=20261229-139';
+import { mountGlassButton } from './liquid-glass-button.js?v=20261229-139';
+import { doubanAutofillValues, doubanImageProxyUrl, doubanApiOrigin, getDoubanMovie, searchDouban } from './douban.js?v=20261229-139';
 
 const id = prefix => prefix + '-' + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36));
 const today = () => {
@@ -28,24 +28,6 @@ async function decodePoster(url) {
   try { await image.decode(); } catch { throw new Error('无法读取这张图片，请换一种格式'); }
   if (!image.naturalWidth || !image.naturalHeight) throw new Error('无法读取这张图片，请换一种格式');
   return image;
-}
-
-async function compressPoster(file, focalPoint) {
-  if (file.size > MAX_POSTER_BYTES) throw new Error('海报文件不能超过 24 MB');
-  const url = URL.createObjectURL(file);
-  try {
-    const image = await decodePoster(url);
-    const crop = posterCropRect(image.naturalWidth, image.naturalHeight, focalPoint);
-    const size = posterOutputSize(crop.sw);
-    const canvas = document.createElement('canvas');
-    canvas.width = size.width; canvas.height = size.height;
-    const context = canvas.getContext('2d');
-    context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high';
-    context.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, size.width, size.height);
-    return canvas.toDataURL('image/jpeg', .84);
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }
 
 function cardHead(step, headingId, title) {
@@ -156,14 +138,14 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
     if (!posterDraft) {
       picker.removeAttribute('data-chosen');
       preview.removeAttribute('src');
-      preview.style.objectPosition = '';
+      preview.removeAttribute('style');
       preview.alt = '';
       if (adjust) adjust.hidden = true;
       return;
     }
     preview.src = posterDraft.url;
     preview.alt = '已选海报预览';
-    preview.style.objectPosition = posterObjectPosition(posterDraft.focal);
+    preview.style.cssText = posterStyle(posterDraft.focal);
     picker.setAttribute('data-chosen', '');
     if (adjust) adjust.hidden = false;
     const input = container.querySelector('#film-poster');
@@ -550,7 +532,7 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
         if (cropOpen) return;
         const title = data.title.trim(); if (!title) throw new Error('请填写片名');
         const draft = posterDraft;
-        const posterDataUrl = draft ? await compressPoster(draft.file, draft.focal) : undefined;
+        const posterDataUrl = draft ? posterSourceDataUrl(await decodePoster(draft.url)) : undefined;
         const film = { id: viewing.filmId, title, sortOrder: 0, metadata: { countries: parseFilmList(data.countries), directors: parseFilmList(data.directors), cast: parseFilmList(data.cast), genres: parseFilmList(data.genres) } };
         const originalTitle = String(data.originalTitle || '').trim();
         if (originalTitle) film.metadata.originalTitle = originalTitle;

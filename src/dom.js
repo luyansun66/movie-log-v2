@@ -1,4 +1,4 @@
-import { posterObjectPosition } from './poster.js?v=20261229-135';
+import { posterStyle } from './poster.js?v=20261229-139';
 
 export function escapeHTML(value = '') {
   return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
@@ -7,8 +7,8 @@ export function escapeHTML(value = '') {
 export function filmPoster(film, className = '') {
   const src = film.posterDataUrl || film.posterUrl;
   if (src) {
-    const position = posterObjectPosition(film.posterFocalPoint);
-    return '<img class="' + className + '" src="' + escapeHTML(src) + '" alt="' + escapeHTML(film.title) + ' 海报" draggable="false"' + (position ? ' style="object-position:' + position + '"' : '') + '>';
+    const style = posterStyle(film.posterFocalPoint);
+    return '<img class="' + className + '" src="' + escapeHTML(src) + '" alt="' + escapeHTML(film.title) + ' 海报" draggable="false"' + (style ? ' style="' + style + '"' : '') + '>';
   }
   return '<div class="poster-placeholder ' + className + '" role="img" aria-label="' + escapeHTML(film.title) + ' 海报"></div>';
 }

@@ -76,6 +76,15 @@ test('poster boxes overscan their apertures without reaching sprocket holes', ()
   assert.match(style, /--film-poster-bleed:\s*2px/);
 });
 
+test('filmstrip keeps horizontal scrolling and snapping without showing a scrollbar', async () => {
+  const css = await readFile(new URL('../styles/stats.css', import.meta.url), 'utf8');
+  const scroller = css.match(/\.globe-filmstrip__scroller\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(scroller, /overflow-x:\s*auto/);
+  assert.match(scroller, /scroll-snap-type:\s*x proximity/);
+  assert.match(scroller, /scrollbar-width:\s*none/);
+  assert.match(css, /\.globe-filmstrip__scroller::-webkit-scrollbar\s*\{[^}]*display:\s*none/);
+});
+
 test('filmstrip CSS uses the aperture variables and never slices the sprite per frame', async () => {
   const css = await readFile(new URL('../styles/stats.css', import.meta.url), 'utf8');
   const explorer = await readFile(new URL('../src/globe-explorer.js', import.meta.url), 'utf8');

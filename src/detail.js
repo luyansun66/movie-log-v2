@@ -1,9 +1,9 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261229-135';
-import { openNewViewingSheet } from './detail-editor.js?v=20261229-135';
-import { releaseDateInputValue, releaseDateLabel } from './release-date.js?v=20261229-135';
-import { localDateString, newestViewingFirst, oldestViewingFirst } from './model.js?v=20261229-135';
-import { posterCropRect, posterObjectPosition, posterOutputSize } from './poster.js?v=20261229-135';
-import { openPosterCrop } from './poster-crop.js?v=20261229-135';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261229-139';
+import { openNewViewingSheet } from './detail-editor.js?v=20261229-139';
+import { releaseDateInputValue, releaseDateLabel } from './release-date.js?v=20261229-139';
+import { localDateString, newestViewingFirst, oldestViewingFirst } from './model.js?v=20261229-139';
+import { posterSourceDataUrl, posterStyle } from './poster.js?v=20261229-139';
+import { openPosterCrop } from './poster-crop.js?v=20261229-139';
 
 const joined = value => Array.isArray(value) ? value.filter(Boolean).join('、') : String(value || '').trim();
 const listValues = value => (Array.isArray(value) ? value : String(value || '').split(/[,，、\n]/)).map(item => String(item).trim()).filter(Boolean);
@@ -14,6 +14,31 @@ const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 const FIELD_LABELS = { title: '片名', originalTitle: '外文原名', directors: '导演', cast: '主演', genres: '类型', countries: '国家 / 地区', releaseDate: '上映时间', watchedOn: '观影日期', place: '观影地点', companions: '同行人', reflection: '观影感悟' };
 const FIELD_PLACEHOLDERS = { originalTitle: '＋ 添加外文原名', directors: '＋ 添加导演', cast: '＋ 添加主演', genres: '＋ 添加类型', countries: '＋ 添加国家 / 地区', releaseDate: '＋ 选择上映时间', watchedOn: '选择观影日期', place: '＋ 添加观影地点', companions: '＋ 添加同行人', reflection: '＋ 添加观影感悟' };
 const FILM_LIST_FIELDS = new Set(['directors', 'cast', 'genres', 'countries']);
+const REFLECTION_TRIGGER = '[data-edit-field="reflection"]:not(.is-inline-editing)';
+const TAP_SLOP = 12;
+const DOUBLE_TAP_DELAY = 350;
+
+function reflectionOffsetAt(trigger, x, y) {
+  const placeholder = trigger.querySelector('.detail-placeholder');
+  const containsPoint = rect => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+  if (placeholder) return containsPoint(placeholder.getBoundingClientRect()) ? 0 : null;
+  const text = trigger.firstChild;
+  if (text?.nodeType !== Node.TEXT_NODE) return null;
+  const caret = document.caretPositionFromPoint?.(x, y) || document.caretRangeFromPoint?.(x, y);
+  const node = caret?.offsetNode ?? caret?.startContainer;
+  const offset = caret?.offset ?? caret?.startOffset;
+  if (node !== text) return null;
+
+  // Hit testing can return the nearest caret even in the blank space beside a short line.
+  const range = document.createRange();
+  for (const index of [offset - 1, offset]) {
+    if (index < 0 || index >= text.length || text.data[index] === '\n') continue;
+    range.setStart(text, index);
+    range.setEnd(text, index + 1);
+    if ([...range.getClientRects()].some(containsPoint)) return offset;
+  }
+  return null;
+}
 
 const dateLabel = value => {
   const [year, month, day] = String(value).split('-').map(Number);
@@ -35,9 +60,19 @@ const ratingStarsMarkup = (value, viewingId) => {
   return '<div class="detail-stars" role="group" data-rating-for="' + escapeHTML(viewingId || '') + '" aria-label="' + (rated ? rating + ' 星，满分 5 星' : '尚未评分') + '">' + stars + '</div>';
 };
 
+// A zoomed image extends beyond its visible frame. Animate the clipped frame instead.
+function posterBounds(element) {
+  return (element?.tagName === 'IMG' ? element.parentElement : element)?.getBoundingClientRect();
+}
+
 function posterClone(element, title) {
-  if (element?.tagName === 'IMG') return element.cloneNode(true);
   const clone = document.createElement('div');
+  if (element?.tagName === 'IMG') {
+    const image = element.cloneNode(true);
+    image.className = '';
+    clone.append(image);
+    return clone;
+  }
   clone.className = 'poster-placeholder';
   clone.innerHTML = '<span>' + escapeHTML(title) + '</span>';
   return clone;
@@ -55,11 +90,11 @@ function inlineValueMarkup(field, value, placeholder, { viewingId = '' } = {}) {
 function posterEditorMarkup(film) {
   const source = film.posterDataUrl || film.posterUrl || '';
   const hasPoster = Boolean(source);
-  const position = hasPoster ? escapeHTML(posterObjectPosition(film.posterFocalPoint)) : '';
+  const style = hasPoster ? posterStyle(film.posterFocalPoint) : '';
   return '<div class="detail-poster-editor">' +
     '<label class="poster-file detail-poster-picker" for="detail-film-poster" data-poster-picker' + (hasPoster ? ' data-chosen' : '') + '>' +
       '<span class="poster-file__empty">' + icon('image') + '<span>添加海报</span></span>' +
-      '<img class="poster-file__preview" data-poster-preview alt="电影海报"' + (hasPoster && source ? ' src="' + escapeHTML(source) + '"' : '') + (position ? ' style="object-position:' + position + '"' : '') + '>' +
+      '<img class="poster-file__preview" data-poster-preview alt="电影海报"' + (hasPoster && source ? ' src="' + escapeHTML(source) + '"' : '') + (style ? ' style="' + style + '"' : '') + '>' +
       '<span class="poster-file__change">更换海报</span>' +
       '<input id="detail-film-poster" type="file" accept="image/*" aria-label="更换海报">' +
     '</label>' +
@@ -87,7 +122,7 @@ function viewingDateMarkup(viewing, panelId, open) {
 function viewingRecordMarkup(viewing, index, open) {
   const panelId = 'detail-ticket-' + index;
   const reflection = String(viewing.reflection || '');
-  const reflectionMarkup = '<div class="detail-reflection detail-inline-edit' + (reflection ? '' : ' detail-reflection--empty') + '" role="button" tabindex="0" data-edit-field="reflection" data-viewing-id="' + escapeHTML(viewing.id) + '" aria-description="点击编辑观影感悟">' +
+  const reflectionMarkup = '<div class="detail-reflection detail-inline-edit' + (reflection ? '' : ' detail-reflection--empty') + '" role="button" tabindex="0" data-edit-field="reflection" data-viewing-id="' + escapeHTML(viewing.id) + '" aria-description="双击编辑观影感悟">' +
     (reflection ? escapeHTML(reflection) : '<span class="detail-placeholder">＋ 添加观影感悟</span>') +
   '</div><button class="detail-reflection-toggle" type="button" data-reflection-toggle aria-expanded="false" hidden>展开</button>';
   const experienceMarkup = '<dl class="detail-experience">' +
@@ -171,17 +206,6 @@ async function decodeImage(src) {
   return image;
 }
 
-function posterDataUrl(image, focalPoint) {
-  const crop = posterCropRect(image.naturalWidth, image.naturalHeight, focalPoint);
-  const size = posterOutputSize(crop.sw);
-  const canvas = document.createElement('canvas');
-  canvas.width = size.width; canvas.height = size.height;
-  const context = canvas.getContext('2d');
-  context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high';
-  context.drawImage(image, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, size.width, size.height);
-  return canvas.toDataURL('image/jpeg', .84);
-}
-
 export function openFilmDetail({ film, viewings, sourceElement, root, reduceMotion = false, onClose, onSaveFilm, onEditViewing, onAddViewing, onDeleteViewing }) {
   let currentFilm = film;
   let records = [...viewings];
@@ -189,11 +213,13 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
   records.sort(oldestViewingFirst);
   if (!records.length) return null;
   const source = sourceElement?.querySelector('img, .poster-placeholder') || sourceElement;
-  const sourceRect = source?.getBoundingClientRect() || { left: 0, top: 0, width: 0, height: 0 };
+  const sourceRect = posterBounds(source) || { left: 0, top: 0, width: 0, height: 0 };
   const sourceRadius = source ? getComputedStyle(source.parentElement || source).borderRadius : '8px';
 
   const openViewingIds = new Set(records.map(record => record.id));
   let inlineEditor = null;
+  let reflectionTouch = null;
+  let lastReflectionTap = null;
   let activeSave = null;
   let posterBusy = false;
   let closing = false;
@@ -267,7 +293,7 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
       if (!viewing || !['watchedOn', 'place', 'companions', 'reflection'].includes(field)) return null;
       return {
         scope: 'viewing', field, viewingId,
-        value: String(viewing[field] ?? ''),
+        value: field === 'reflection' ? String(viewing[field] ?? '').replace(/\r\n?/g, '\n') : String(viewing[field] ?? ''),
         type: field === 'reflection' ? 'multiline' : field === 'watchedOn' ? 'date' : 'text',
         placeholder: FIELD_PLACEHOLDERS[field] || ''
       };
@@ -336,12 +362,16 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
       else editor.trigger.setAttribute('aria-description', editor.originalDescription);
       editor.trigger.removeAttribute('contenteditable');
       delete editor.trigger.dataset.placeholder;
-      if (editor.field === 'reflection') refreshReflection(editor.trigger.closest('.detail-viewing-record'));
+      if (editor.field === 'reflection') {
+        editor.trigger.removeAttribute('aria-label');
+        editor.trigger.removeAttribute('aria-multiline');
+        refreshReflection(editor.trigger.closest('.detail-viewing-record'));
+      }
     }
     if (focus) editor.trigger.focus({ preventScroll: true });
   }
 
-  function startInlineEdit(trigger) {
+  function startInlineEdit(trigger, caretOffset = null) {
     if (inlineEditor || activeSave) return;
     const spec = fieldSpec(trigger);
     if (!spec) return;
@@ -382,10 +412,18 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
     else delete trigger.dataset.placeholder;
     if (spec.field === 'reflection') {
       trigger.classList.remove('is-clamped');
+      trigger.setAttribute('role', 'textbox');
+      trigger.setAttribute('aria-label', FIELD_LABELS.reflection);
+      trigger.setAttribute('aria-multiline', 'true');
+      trigger.removeAttribute('aria-description');
       const toggle = trigger.closest('.detail-ticket-note')?.querySelector('[data-reflection-toggle]');
       if (toggle) toggle.hidden = true;
+      focusInlineEditor(inlineEditor);
+      const text = trigger.firstChild;
+      window.getSelection()?.collapse(text || trigger, text ? Math.min(caretOffset ?? text.length, text.length) : 0);
+    } else {
+      focusInlineEditor(inlineEditor, true);
     }
-    focusInlineEditor(inlineEditor, true);
   }
 
   function buildInlineUpdate(editor) {
@@ -527,7 +565,7 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
       if (closing) return;
       const focal = await openPosterCrop({ src: url, width: image.naturalWidth, height: image.naturalHeight, focalPoint: { x: .5, y: .5 }, returnFocus: fileInput });
       if (!focal) { fileInput.value = ''; return; }
-      const updated = { ...currentFilm, posterDataUrl: posterDataUrl(image, focal), posterUrl: undefined, posterFocalPoint: focal };
+      const updated = { ...currentFilm, posterDataUrl: posterSourceDataUrl(image), posterUrl: undefined, posterFocalPoint: focal };
       await persistPosterUpdate(updated, error);
     } catch (cause) {
       error.textContent = cause.message || '海报处理失败，请重试';
@@ -582,6 +620,61 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
     cancel.focus();
   }
 
+  content.addEventListener('mousedown', event => {
+    // Keep a single pointer press from focusing the read view or selecting its text.
+    if (event.button === 0 && event.target.closest(REFLECTION_TRIGGER)) event.preventDefault();
+  });
+
+  content.addEventListener('dblclick', event => {
+    const trigger = event.target.closest(REFLECTION_TRIGGER);
+    if (!trigger) return;
+    event.preventDefault();
+    const offset = reflectionOffsetAt(trigger, event.clientX, event.clientY);
+    if (offset !== null) startInlineEdit(trigger, offset);
+  });
+
+  // Handle the second touch directly so iOS can open the keyboard within the gesture.
+  content.addEventListener('touchstart', event => {
+    const trigger = event.target.closest(REFLECTION_TRIGGER);
+    if (!trigger || event.touches.length !== 1 || inlineEditor || activeSave) {
+      reflectionTouch = lastReflectionTap = null;
+      return;
+    }
+    const { identifier, clientX, clientY } = event.changedTouches[0];
+    reflectionTouch = { trigger, identifier, x: clientX, y: clientY, time: event.timeStamp, scrollTop: overlay.scrollTop };
+  }, { passive: true });
+
+  function movedSince(touch, point) {
+    return Math.hypot(point.clientX - touch.x, point.clientY - touch.y) > TAP_SLOP;
+  }
+
+  content.addEventListener('touchmove', event => {
+    const point = [...event.changedTouches].find(item => item.identifier === reflectionTouch?.identifier);
+    if (point && movedSince(reflectionTouch, point)) reflectionTouch = lastReflectionTap = null;
+  }, { passive: true });
+
+  content.addEventListener('touchcancel', () => { reflectionTouch = lastReflectionTap = null; });
+
+  content.addEventListener('touchend', event => {
+    const touch = reflectionTouch;
+    reflectionTouch = null;
+    if (!touch) return;
+    const previous = lastReflectionTap;
+    lastReflectionTap = null;
+    const point = [...event.changedTouches].find(item => item.identifier === touch.identifier);
+    if (!point || movedSince(touch, point) || overlay.scrollTop !== touch.scrollTop || event.timeStamp - touch.time > DOUBLE_TAP_DELAY) return;
+    const { clientX: x, clientY: y } = point;
+    if (document.elementFromPoint(x, y)?.closest(REFLECTION_TRIGGER) !== touch.trigger) return;
+    const offset = reflectionOffsetAt(touch.trigger, x, y);
+    if (offset === null) return;
+    if (previous?.trigger === touch.trigger && event.timeStamp - previous.time <= DOUBLE_TAP_DELAY && !movedSince(previous, point)) {
+      event.preventDefault();
+      startInlineEdit(touch.trigger, offset);
+    } else {
+      lastReflectionTap = { trigger: touch.trigger, x, y, time: event.timeStamp };
+    }
+  }, { passive: false });
+
   content.addEventListener('click', event => {
     const viewingToggle = event.target.closest('[data-viewing-toggle]');
     if (viewingToggle) { toggleViewing(viewingToggle); return; }
@@ -611,6 +704,8 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
     if (!trigger || trigger.classList.contains('detail-inline-input')) return;
     if (inlineEditor?.trigger === trigger) return;
     event.preventDefault();
+    // Screen readers can activate the button without a pointer or coordinates.
+    if (trigger.dataset.editField === 'reflection' && event.detail !== 0) return;
     startInlineEdit(trigger);
   });
 
@@ -638,7 +733,7 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
       }
       if (event.isComposing) return;
       if (event.key === 'Enter') {
-        if (editor.field === 'reflection' && event.shiftKey) return;
+        if (editor.field === 'reflection') return;
         event.preventDefault(); event.stopPropagation();
         commitInlineEdit({ focusAfter: true });
       }
@@ -691,7 +786,7 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
       closing = true;
       content.classList.remove('is-ready');
       const backElement = sourceElement?.isConnected ? sourceElement.querySelector('img, .poster-placeholder') || sourceElement : null;
-      const target = backElement?.getBoundingClientRect();
+      const target = posterBounds(backElement);
       const posterVisual = hero?.isConnected ? (hero.querySelector('img, .poster-placeholder') || hero) : content.querySelector('.detail-poster-editor img, .detail-poster-editor .poster-file__empty');
       let movingPoster;
       let start;
@@ -703,7 +798,7 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
           openingAnimation?.cancel();
           movingPoster = clone;
         } else {
-          start = posterVisual.getBoundingClientRect();
+          start = posterBounds(posterVisual);
           movingPoster = posterClone(posterVisual, currentFilm.title);
           movingPoster.classList.add('shared-poster'); Object.assign(movingPoster.style, rectStyle(start)); root.append(movingPoster);
           if (hero?.isConnected) hero.style.opacity = '0';

@@ -25,6 +25,22 @@ test('films, viewings, and manual order persist through the isolated fallback', 
   assert.equal((await restored.listViewings())[0].filmId, 'f1');
 });
 
+test('re-cropping retains the poster source and framing across reload and backup', async () => {
+  const localStorage = memoryStorage();
+  const store = createArchiveStore({ indexedDB: null, localStorage });
+  const film = { id: 'film', title: 'Arrival', posterDataUrl: 'data:image/jpeg;base64,AA' };
+  await store.saveFilm(film);
+  const posterFocalPoint = { x: .3, y: .85, zoom: 2.4 };
+  await store.saveFilm({ ...film, posterFocalPoint });
+  const reopened = createArchiveStore({ indexedDB: null, localStorage });
+  assert.deepEqual((await reopened.listFilms())[0].posterFocalPoint, posterFocalPoint);
+  const restored = createArchiveStore({ indexedDB: null, localStorage: memoryStorage() });
+  await restored.importBackup(await reopened.exportBackup(), { mode: 'replace' });
+  const saved = (await restored.listFilms())[0];
+  assert.deepEqual(saved.posterFocalPoint, posterFocalPoint);
+  assert.equal(saved.posterDataUrl, film.posterDataUrl);
+});
+
 test('versioned backup round trips and rejects legacy shapes before writing', async () => {
   const store = createArchiveStore({ indexedDB: null, localStorage: memoryStorage() });
   await store.saveFilm({ id: 'f1', title: 'Arrival' });

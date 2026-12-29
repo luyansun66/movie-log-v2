@@ -1,8 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeFocalPoint, posterCropRect, posterObjectPosition, posterOutputSize } from '../src/poster.js';
+import { movePosterCrop, normalizeFocalPoint, posterCropRect, posterObjectPosition, posterOutputSize } from '../src/poster.js';
 import { normalizeFilm } from '../src/model.js';
 import { filmPoster } from '../src/dom.js';
+
+test('zoom opens up both axes of a previously saved 2:3 poster', () => {
+  const focal = { x: .25, y: .75, zoom: 2 };
+  assert.deepEqual(posterCropRect(1200, 1800, focal), { sx: 150, sy: 675, sw: 600, sh: 900 });
+  const markup = filmPoster({ title: 'Dune', posterDataUrl: 'data:image/jpeg;base64,AA', posterFocalPoint: focal });
+  assert.match(markup, /transform-origin:25% 75%/);
+  assert.match(markup, /scale\(2\)/);
+});
+
+test('zoom and drag follow the fingers and stop at the edges without exposing empty space', () => {
+  const start = { x: .5, y: .5 };
+  const zoomed = movePosterCrop(1200, 1800, start, 2, { x: .25, y: .75 }, { x: .25, y: .75 });
+  assert.deepEqual(zoomed, { x: .25, y: .75, zoom: 2 });
+  const moved = movePosterCrop(1200, 1800, zoomed, 2, { x: .5, y: .5 }, { x: .75, y: .25 });
+  assert.deepEqual(moved, { x: 0, y: 1, zoom: 2 });
+  assert.deepEqual(posterCropRect(1200, 1800, moved), { sx: 0, sy: 900, sw: 600, sh: 900 });
+  assert.deepEqual(posterCropRect(1600, 900, { x: 1, y: 0, zoom: 2 }), { sx: 1300, sy: 0, sw: 300, sh: 450 });
+  assert.deepEqual(posterCropRect(900, 1600, { x: 0, y: 1, zoom: 2 }), { sx: 0, sy: 925, sw: 450, sh: 675 });
+});
+
+test('invalid zoom levels cannot shrink the image below the frame or inject CSS', () => {
+  for (const zoom of [-1, 0, .5, Infinity, '2);color:red']) {
+    assert.deepEqual(normalizeFocalPoint({ x: .5, y: .5, zoom }), { x: .5, y: .5 });
+  }
+  assert.equal(normalizeFocalPoint({ x: .5, y: .5, zoom: 99 }).zoom, 4);
+});
 
 test('a 2:3 image keeps its full frame regardless of the focal point', () => {
   assert.deepEqual(posterCropRect(1200, 1800, { x: .2, y: .9 }), { sx: 0, sy: 0, sw: 1200, sh: 1800 });

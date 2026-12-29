@@ -76,6 +76,13 @@ test('detail exposes inline edit targets for film fields, viewing fields, dates,
   assert.doesNotMatch(markup, /data-edit-records|编辑观影记录|detail-date-editor|data-save-record|data-save-film/);
 });
 
+test('the reflection body advertises double tap separately from the heading and other fields', () => {
+  const reflection = '第一段\n\n第二段';
+  const markup = filmDetailMarkup(film, [{ ...viewing, reflection }]);
+  assert.match(markup, /<h2>观影感悟<\/h2><div[^>]*data-edit-field="reflection"[^>]*aria-description="双击编辑观影感悟"[^>]*>第一段\n\n第二段<\/div><button[^>]*data-reflection-toggle/);
+  assert.match(markup, /data-edit-field="place"[^>]*aria-description="点击编辑观影地点"/);
+});
+
 test('labels stay available to screen readers while only the content is visible', () => {
   const markup = filmDetailMarkup(film, [viewing]);
   assert.match(markup, /class="detail-field-label sr-only">观后评分<\/p>/);

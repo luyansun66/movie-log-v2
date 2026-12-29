@@ -166,7 +166,8 @@
 .globe-filmstrip__close::after { content: ''; position: absolute; inset: -50%; }
 .globe-filmstrip__close svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-width: 1.8; }
 .globe-filmstrip__close:focus-visible { outline: 2px solid rgba(47,123,246,.55); outline-offset: 2px; }
-.globe-filmstrip__scroller { overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: rgba(60,45,37,.3) transparent; -webkit-overflow-scrolling: touch; }
+.globe-filmstrip__scroller { overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.globe-filmstrip__scroller::-webkit-scrollbar { display: none; }
 .globe-filmstrip__scroller:focus-visible { outline: 2px solid rgba(47,123,246,.55); outline-offset: 3px; border-radius: 10px; }
 .globe-filmstrip__track { width: max-content; padding: 8px 0 0; }
 .globe-filmstrip__artwork-row, .globe-filmstrip__caption-row { display: flex; width: max-content; }

@@ -15,6 +15,8 @@ class UpstreamError extends Error {
   }
 }
 
+class TemporaryUpstreamError extends UpstreamError {}
+
 function json(status, payload) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -30,10 +32,18 @@ async function fetchDoubanJson(url, referer, fetchImpl) {
       signal: AbortSignal.timeout(10000)
     });
   } catch {
-    throw new UpstreamError('无法连接豆瓣或等待超时，请稍后重试或手动填写。');
+    throw new TemporaryUpstreamError('无法连接豆瓣或等待超时，请稍后重试或手动填写。');
   }
   if (response.status === 404) throw new UpstreamError('豆瓣上没有找到这个电影条目。', 404);
-  if (!response.ok) throw new UpstreamError('豆瓣暂时没有返回资料，请稍后重试或手动填写。');
+  if (response.status === 429) throw new UpstreamError('豆瓣请求过于频繁，请稍后再试或手动填写。');
+  if ([401, 403, 418].includes(response.status)) {
+    throw new UpstreamError('豆瓣暂时限制了访问，请稍后再试或手动填写。');
+  }
+  if (!response.ok) {
+    const temporary = (response.status === 408 || response.status >= 500) && !response.headers.has('retry-after');
+    const Failure = temporary ? TemporaryUpstreamError : UpstreamError;
+    throw new Failure('豆瓣暂时没有返回资料（' + response.status + '），请稍后重试或手动填写。');
+  }
   if (!(response.headers.get('content-type') || '').includes('application/json')) {
     throw new UpstreamError('豆瓣要求完成安全验证，暂时无法读取资料。请稍后重试或手动填写。');
   }
@@ -48,12 +58,33 @@ async function searchRoute(url, fetchImpl) {
   const query = (url.searchParams.get('q') || '').trim();
   if (!query) return { status: 400, payload: { error: '请输入片名。' } };
   if (query.length > MAX_QUERY_LENGTH) return { status: 400, payload: { error: '搜索词太长了，请缩短片名后再试。' } };
-  const payload = await fetchDoubanJson(
-    'https://m.douban.com/rexxar/api/v2/search?type=movie&q=' + encodeURIComponent(query),
-    'https://m.douban.com/search/',
-    fetchImpl
-  );
-  return { status: 200, payload: { results: normalizeDoubanSearch(payload) } };
+  const encoded = encodeURIComponent(query);
+  let results;
+  try {
+    const payload = await fetchDoubanJson(
+      'https://m.douban.com/rexxar/api/v2/search?type=movie&q=' + encoded,
+      'https://m.douban.com/search/',
+      fetchImpl
+    );
+    results = normalizeDoubanSearch(payload);
+  } catch (error) {
+    if (!(error instanceof TemporaryUpstreamError)) throw error;
+    const suggestions = await fetchDoubanJson(
+      'https://movie.douban.com/j/subject_suggest?q=' + encoded,
+      'https://movie.douban.com/',
+      fetchImpl
+    );
+    if (!Array.isArray(suggestions)) throw error;
+    // Share the same movie filtering, deduplication and poster validation as full search.
+    const items = suggestions.map(item => ({
+      target_type: item?.type,
+      target_id: item?.id,
+      target: { title: item?.title, year: item?.year, card_subtitle: item?.sub_title, cover_url: item?.img }
+    }));
+    results = normalizeDoubanSearch({ subjects: { items } });
+    if (!results.length) throw error;
+  }
+  return { status: 200, payload: { results } };
 }
 
 async function movieRoute(id, fetchImpl) {

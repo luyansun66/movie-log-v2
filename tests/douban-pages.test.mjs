@@ -54,6 +54,61 @@ test('the Pages Functions entry serves health and preserves the API contract', a
   assert.equal(fetch.mock.callCount(), 3);
 });
 
+const shoplifters = '/api/douban/search?q=' + encodeURIComponent('小偷家族');
+
+test('a temporary search failure still returns selectable movies from Douban suggestions', async t => {
+  const poster = 'https://img9.doubanio.com/view/photo/s_ratio_poster/public/p2530599636.jpg';
+  const film = { type: 'movie', id: '27622447', title: '小偷家族', sub_title: '万引き家族', year: '2018', img: poster };
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    if (url.startsWith('https://m.douban.com/')) return new Response(null, { status: 503 });
+    assert.equal(url, 'https://movie.douban.com/j/subject_suggest?q=' + encodeURIComponent('小偷家族'));
+    return Response.json([film, film, { ...film, type: 'celebrity', id: '45' },
+      { ...film, id: 'bad' }, { type: 'movie', id: '99', title: '同名电影', img: 'https://example.com/p.jpg' }]);
+  });
+  const response = await request(shoplifters);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('Access-Control-Allow-Origin'), pagesOrigin);
+  assert.deepEqual((await response.json()).results, [
+    { id: '27622447', title: '小偷家族', year: '2018', subtitle: '万引き家族', poster },
+    { id: '99', title: '同名电影', year: '', subtitle: '', poster: '' }
+  ]);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('a network failure gets one fallback and does not turn into a false no-match', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    if (url.startsWith('https://m.douban.com/')) throw new TypeError('network failure');
+    return Response.json([]);
+  });
+  const response = await request(shoplifters);
+  assert.equal(response.status, 502);
+  assert.match((await response.json()).error, /连接|超时/);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('rate limits, access restrictions and verification pages stop the search immediately', async t => {
+  for (const [status, message] of [[429, /频繁/], [403, /限制/], [200, /安全验证/]]) {
+    const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('验证', {
+      status, headers: { 'Content-Type': 'text/html' }
+    }));
+    const response = await request(shoplifters);
+    assert.equal(response.status, 502);
+    assert.match((await response.json()).error, message);
+    assert.equal(fetch.mock.callCount(), 1);
+    fetch.mock.restore();
+  }
+});
+
+test('a server asking us to wait gets no additional search request', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, {
+    status: 503, headers: { 'Retry-After': '60' }
+  }));
+  const response = await request(shoplifters);
+  assert.equal(response.status, 502);
+  assert.match((await response.json()).error, /503/);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
 test('the Pages image proxy cancels an oversized response even without a declared size', async t => {
   let cancelled = false;
   t.mock.method(globalThis, 'fetch', async () => new Response(new ReadableStream({

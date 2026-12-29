@@ -112,10 +112,19 @@
 .stats-globe-preview__hint { position: absolute; right: 12px; bottom: 12px; padding: 5px 10px; border: 1px solid rgba(15,23,42,.08); border-radius: 999px; background: rgba(255,255,255,.9); color: var(--muted); font-size: .68rem; font-weight: 600; letter-spacing: .02em; box-shadow: 0 2px 8px rgba(15,23,42,.08); pointer-events: none; }
 .stats-globe-preview:focus-visible { outline: 2px solid rgba(47,123,246,.55); outline-offset: 2px; }
 .stats-journey__rows { display: grid; gap: 4px; margin-top: 10px; }
+.stats-journey__row[hidden] { display: none; }
 .stats-journey__row { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 7px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); text-align: left; }
 .stats-journey__name { font-size: .82rem; font-weight: 600; }
 .stats-journey__count { color: var(--muted); font-size: .72rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .stats-journey__subregions { grid-column: 1 / -1; color: var(--muted); font-size: .7rem; line-height: 1.4; }
+.stats-journey__toggle { display: flex; width: 100%; min-height: 40px; align-items: center; justify-content: center; gap: 5px; margin-top: 2px; padding: 0 10px; border: 0; border-radius: 10px; background: transparent; color: #2366b5; font: inherit; font-size: .76rem; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.stats-journey__toggle:active { background: rgba(47,123,246,.08); }
+.stats-journey__toggle svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+.stats-journey__toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.stats-journey__toggle:focus-visible { outline: 2px solid rgba(47,123,246,.55); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .stats-journey__toggle svg { transition: transform 180ms var(--ease-out); }
+}
 .stats-journey__note { margin: 8px 0 0; color: var(--muted); font-size: .7rem; line-height: 1.45; }
 
 .globe-overlay { position: fixed; z-index: 48; inset: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--page-bg); color: var(--ink); -webkit-overflow-scrolling: touch; animation: stats-page-in 260ms var(--ease-out) both; }

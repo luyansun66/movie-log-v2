@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { renderAge } from '../src/stats-page.js';
+import { JOURNEY_COUNTRY_PREVIEW_COUNT, journeyCountryRowsMarkup, renderAge } from '../src/stats-page.js';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import {
@@ -148,6 +148,38 @@ test('screen journey groups China regions into one map region while keeping thre
   ]);
 });
 
+test('country list previews the first five countries and exposes an accessible expand/collapse control', () => {
+  const groups = [
+    { region: 'JP', label: '日本', filmCount: 7, viewingCount: 7, subregions: [] },
+    { region: 'US', label: '美国', filmCount: 4, viewingCount: 4, subregions: [] },
+    { region: 'CN', label: '中国', filmCount: 3, viewingCount: 3, subregions: [{ label: '中国大陆', filmCount: 3, viewingCount: 3 }, { label: '中国香港', filmCount: 0, viewingCount: 0 }] },
+    { region: 'FR', label: '法国', filmCount: 2, viewingCount: 2, subregions: [] },
+    { region: 'KR', label: '韩国', filmCount: 2, viewingCount: 2, subregions: [] },
+    { region: 'IT', label: '意大利', filmCount: 1, viewingCount: 1, subregions: [] },
+    { region: 'GB', label: '英国', filmCount: 1, viewingCount: 1, subregions: [] }
+  ];
+  assert.equal(JOURNEY_COUNTRY_PREVIEW_COUNT, 5);
+  const collapsed = journeyCountryRowsMarkup(groups);
+  const collapsedRows = [...collapsed.matchAll(/<div class="stats-journey__row" role="listitem"( hidden)?>/g)];
+  assert.equal(collapsedRows.length, 7);
+  assert.deepEqual(collapsedRows.map(match => Boolean(match[1])), [false, false, false, false, false, true, true]);
+  assert.match(collapsed, /data-stats-journey-toggle aria-expanded="false" aria-controls="stats-journey-countries"/);
+  assert.match(collapsed, /data-stats-journey-toggle-label>展开全部 7 个国家</);
+  assert.match(collapsed, /id="stats-journey-countries" role="list"/);
+  assert.match(collapsed, /中国大陆 3 部/);
+  assert.doesNotMatch(collapsed, /中国香港 0 部/);
+
+  const expanded = journeyCountryRowsMarkup(groups, { expanded: true });
+  assert.equal((expanded.match(/ hidden>/g) || []).length, 0);
+  assert.match(expanded, /data-stats-journey-toggle aria-expanded="true"/);
+  assert.match(expanded, /data-stats-journey-toggle-label>收起国家列表</);
+
+  const shortList = journeyCountryRowsMarkup(groups.slice(0, 5));
+  assert.equal((shortList.match(/class="stats-journey__row"/g) || []).length, 5);
+  assert.doesNotMatch(shortList, /data-stats-journey-toggle|hidden>/);
+  assert.equal(journeyCountryRowsMarkup([]), '');
+});
+
 test('statistics page is wired to an icon-only history entry and cached with the app shell', async () => {
   const viewingCards = await readFile(new URL('../src/viewing-cards.js', import.meta.url), 'utf8');
   const app = await readFile(new URL('../src/app.js', import.meta.url), 'utf8');
@@ -181,6 +213,10 @@ test('statistics page is wired to an icon-only history entry and cached with the
   assert.doesNotMatch(statsPage, /球体世界地图/, 'journey card has no map subtitle');
   assert.match(statsPage, /renderOverview\(all\)/);
   assert.match(statsPage, /renderJourney\(years\)/);
+  assert.match(statsPage, /data-stats-journey-toggle/);
+  assert.match(statsPage, /journeyExpanded/);
+  assert.match(statsCss, /\.stats-journey__row\[hidden\] \{ display: none; \}/);
+  assert.match(statsCss, /\.stats-journey__toggle \{[^}]*min-height:\s*40px/);
   assert.match(statsPage, /全部观影/);
   assert.doesNotMatch(statsPage, /data-stats-map-scope=/);
   assert.doesNotMatch(statsPage, /mapScope/);

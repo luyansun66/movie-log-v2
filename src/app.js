@@ -1,12 +1,21 @@
-import { createArchiveStore } from './store.js?v=20261229-139';
-import { orderedFilms } from './model.js?v=20261229-139';
-import { createNavigation, createNavigationState } from './navigation.js?v=20261229-139';
-import { renderPosterWall } from './poster-wall.js?v=20261229-139';
-import { renderViewingCards } from './viewing-cards.js?v=20261229-139';
-import { openFilmDetail } from './detail.js?v=20261229-139';
-import { renderAddMovies } from './add-movies.js?v=20261229-139';
-import { homeScreenMarkup } from './home-screen.js?v=20261229-139';
-import { openLibrarySearchPanel } from './library-search.js?v=20261229-139';
+import { createArchiveStore } from './store.js?v=20261229-141';
+import { orderedFilms } from './model.js?v=20261229-141';
+import { createNavigation, createNavigationState } from './navigation.js?v=20261229-141';
+import { renderPosterWall } from './poster-wall.js?v=20261229-141';
+import { homeScreenMarkup } from './home-screen.js?v=20261229-141';
+
+function lazyModule(loader) {
+  let promise;
+  return () => {
+    if (!promise) promise = loader().catch(error => { promise = null; throw error; });
+    return promise;
+  };
+}
+
+const loadViewingCards = lazyModule(() => import('./viewing-cards.js?v=20261229-141'));
+const loadFilmDetail = lazyModule(() => import('./detail.js?v=20261229-141'));
+const loadAddMovies = lazyModule(() => import('./add-movies.js?v=20261229-141'));
+const loadLibrarySearch = lazyModule(() => import('./library-search.js?v=20261229-141'));
 
 const store = createArchiveStore();
 const appShell = document.querySelector('#app');
@@ -16,6 +25,7 @@ const toast = document.querySelector('#toast');
 let route = 'home';
 let selectedHistoryId = null;
 let detailHandle = null;
+let detailOpening = false;
 let toastTimer;
 const navigationState = createNavigationState();
 const librarySearchTrigger = document.querySelector('#library-search-trigger');
@@ -38,7 +48,7 @@ async function openLibrarySearch() {
   if (librarySearch?.isOpen() || librarySearchOpening) return;
   librarySearchOpening = true;
   try {
-    const { films, viewings } = await loadLibraryData();
+    const [{ openLibrarySearchPanel }, { films, viewings }] = await Promise.all([loadLibrarySearch(), loadLibraryData()]);
     if (librarySearch?.isOpen()) return;
     librarySearch = openLibrarySearchPanel({
       root: overlayRoot,
@@ -116,7 +126,7 @@ async function openStatsPage() {
   statsPageOpening = true;
   try {
     const [{ openStatsPagePanel }, { films, viewings }] = await Promise.all([
-      import('./stats-page.js?v=20261229-139'),
+      import('./stats-page.js?v=20261229-141'),
       loadLibraryData()
     ]);
     if (statsPage?.isOpen()) return;
@@ -159,6 +169,14 @@ function closeStatsPage(options) {
   statsPage?.close(options);
 }
 
+function openDetailFromPage(film, sourceElement) {
+  if (detailHandle || detailOpening) return;
+  showDetail(film, sourceElement).catch(error => {
+    console.error(error);
+    showToast('打开详情失败，请重试');
+  });
+}
+
 async function showHome() {
   const requestId = navigationState.begin('home');
   route = navigationState.active; nav.setActive(route);
@@ -168,7 +186,7 @@ async function showHome() {
   viewRoot.innerHTML = homeScreenMarkup();
   if (!films.length) return;
   renderPosterWall(viewRoot.querySelector('[data-wall]'), films, {
-    onOpen: (film, sourceElement) => showDetail(film, sourceElement),
+    onOpen: openDetailFromPage,
     onOrder: ids => store.saveArchiveOrder(ids),
   });
 }
@@ -176,85 +194,104 @@ async function showHome() {
 async function showHistory(preferredId = selectedHistoryId) {
   const requestId = navigationState.begin('history');
   route = navigationState.active; nav.setActive(route);
-  const [films, viewings] = await Promise.all([store.listFilms(), store.listViewings()]);
-  if (!navigationState.isCurrent(requestId)) return;
-  appShell.dataset.route = 'history';
-  renderViewingCards(viewRoot, films, viewings, preferredId, {
-    onSelect: id => { selectedHistoryId = id || null; },
-    onAdd: () => showAdd(),
-    onOpen: (film, sourceElement) => showDetail(film, sourceElement),
-    onStats: () => openStatsPage()
-  });
+  try {
+    const [films, viewings, { renderViewingCards }] = await Promise.all([
+      store.listFilms(), store.listViewings(), loadViewingCards()
+    ]);
+    if (!navigationState.isCurrent(requestId)) return;
+    appShell.dataset.route = 'history';
+    renderViewingCards(viewRoot, films, viewings, preferredId, {
+      onSelect: id => { selectedHistoryId = id || null; },
+      onAdd: () => showAdd(),
+      onOpen: openDetailFromPage,
+      onStats: () => openStatsPage()
+    });
+  } catch (error) {
+    console.error('观影记录页加载失败', error);
+    if (navigationState.isCurrent(requestId)) showToast('观影记录加载失败，请重试');
+  }
 }
 
 async function showDetail(film, sourceElement) {
-  const viewings = (await store.listViewings()).filter(viewing => viewing.filmId === film.id);
-  let refreshHistory = false;
-  detailHandle = await openFilmDetail({
-    film, viewings, sourceElement, root: overlayRoot,
-    onClose: () => {
-      detailHandle = null;
-      if (refreshHistory && route === 'history') showHistory(film.id);
-      if (librarySearch?.isOpen()) {
-        librarySearch.setInert(false);
-        if (refreshHistory) refreshLibrarySearch(film.id);
+  if (detailHandle || detailOpening) return;
+  detailOpening = true;
+  try {
+    const [{ openFilmDetail }, allViewings] = await Promise.all([loadFilmDetail(), store.listViewings()]);
+    const viewings = allViewings.filter(viewing => viewing.filmId === film.id);
+    let refreshHistory = false;
+    detailHandle = await openFilmDetail({
+      film, viewings, sourceElement, root: overlayRoot,
+      onClose: () => {
+        detailHandle = null;
+        if (refreshHistory && route === 'history') showHistory(film.id);
+        if (librarySearch?.isOpen()) {
+          librarySearch.setInert(false);
+          if (refreshHistory) refreshLibrarySearch(film.id);
+        }
+        if (statsPage?.isOpen()) {
+          statsPage.setInert(false);
+          if (refreshHistory) refreshStatsPage();
+        }
+      },
+      onRewatch: selected => { const closing = detailHandle?.close(); Promise.resolve(closing).then(() => showAdd(selected.id)); },
+      onSaveFilm: async updated => {
+        await store.saveFilm(updated);
+        for (const key of Object.keys(film)) if (!(key in updated)) delete film[key];
+        Object.assign(film, updated);
+        refreshHistory = true;
+        showToast('电影档案已保存');
+      },
+      onEditViewing: async viewing => {
+        await store.saveViewing(viewing);
+        refreshHistory = true;
+        showToast('观影记录已保存');
+      },
+      onAddViewing: async viewing => {
+        await store.saveViewing(viewing);
+        refreshHistory = true;
+        showToast('观影记录已添加');
+      },
+      onDeleteViewing: async viewingId => {
+        await detailHandle?.close();
+        closeLibrarySearch({ restoreFocus: false });
+        closeStatsPage({ restoreFocus: false });
+        // Let the store check the remaining records so the film and poster cannot be orphaned.
+        const { filmDeleted } = await store.deleteViewingAndPruneFilm(viewingId);
+        if (filmDeleted) { await showHome(); showToast('观影记录和电影已删除'); }
+        else { await showHistory(film.id); showToast('观影记录已删除'); }
       }
-      if (statsPage?.isOpen()) {
-        statsPage.setInert(false);
-        if (refreshHistory) refreshStatsPage();
-      }
-    },
-    onRewatch: selected => { const closing = detailHandle?.close(); Promise.resolve(closing).then(() => showAdd(selected.id)); },
-    onSaveFilm: async updated => {
-      await store.saveFilm(updated);
-      for (const key of Object.keys(film)) if (!(key in updated)) delete film[key];
-      Object.assign(film, updated);
-      refreshHistory = true;
-      showToast('电影档案已保存');
-    },
-    onEditViewing: async viewing => {
-      await store.saveViewing(viewing);
-      refreshHistory = true;
-      showToast('观影记录已保存');
-    },
-    onAddViewing: async viewing => {
-      await store.saveViewing(viewing);
-      refreshHistory = true;
-      showToast('观影记录已添加');
-    },
-    onDeleteViewing: async viewingId => {
-      await detailHandle?.close();
-      closeLibrarySearch({ restoreFocus: false });
-      closeStatsPage({ restoreFocus: false });
-      // Let the store check the remaining records so the film and poster cannot be orphaned.
-      const { filmDeleted } = await store.deleteViewingAndPruneFilm(viewingId);
-      if (filmDeleted) { await showHome(); showToast('观影记录和电影已删除'); }
-      else { await showHistory(film.id); showToast('观影记录已删除'); }
-    }
-  });
+    });
+  } finally {
+    detailOpening = false;
+  }
 }
 
 async function showAdd(rewatchFilmId = null) {
   const returnRoute = route === 'add' ? 'home' : route;
   const requestId = navigationState.begin('add');
   route = navigationState.active; nav.setActive(route);
-  const films = orderedFilms(await store.listFilms());
-  if (!navigationState.isCurrent(requestId)) return;
-  appShell.dataset.route = 'add';
-  renderAddMovies(viewRoot, films, {
-    onCancel: () => navigate(returnRoute),
-    onFirstViewing: async (film, viewing) => {
-      const existing = await store.listFilms();
-      film.sortOrder = existing.reduce((max, item) => Math.max(max, Number(item.sortOrder) || 0), -1) + 1;
-      await store.saveFilmAndFirstViewing(film, viewing);
-      await showHome();
-    },
-    onRewatch: async (filmId, viewing) => {
-      await store.saveViewing({ ...viewing, filmId });
-      await showHistory(filmId); showToast('观影记录已更新');
-    },
-    rewatchFilmId
-  });
+  try {
+    const [{ renderAddMovies }, films] = await Promise.all([loadAddMovies(), store.listFilms()]);
+    if (!navigationState.isCurrent(requestId)) return;
+    appShell.dataset.route = 'add';
+    renderAddMovies(viewRoot, films, {
+      onCancel: () => navigate(returnRoute),
+      onFirstViewing: async (film, viewing) => {
+        const existing = await store.listFilms();
+        film.sortOrder = existing.reduce((max, item) => Math.max(max, Number(item.sortOrder) || 0), -1) + 1;
+        await store.saveFilmAndFirstViewing(film, viewing);
+        await showHome();
+      },
+      onRewatch: async (filmId, viewing) => {
+        await store.saveViewing({ ...viewing, filmId });
+        await showHistory(filmId); showToast('观影记录已更新');
+      },
+      rewatchFilmId
+    });
+  } catch (error) {
+    console.error('添加页加载失败', error);
+    if (navigationState.isCurrent(requestId)) showToast('添加页加载失败，请重试');
+  }
 }
 
 function navigate(target) {
@@ -272,8 +309,8 @@ window.addEventListener('keydown', event => {
   if (librarySearch?.isOpen()) librarySearch.focus();
   else openLibrarySearch();
 });
-await showHome();
-if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   if (navigator.serviceWorker.controller) {
     let reloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -282,5 +319,10 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       location.reload();
     });
   }
-  navigator.serviceWorker.register('./sw.js?v=20261229-139', { scope: './' }).catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=20261229-141', { scope: './' })
+    .then(registration => registration.update())
+    .catch(() => {});
 }
+
+registerServiceWorker();
+await showHome();

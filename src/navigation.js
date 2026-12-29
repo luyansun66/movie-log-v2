@@ -1,5 +1,4 @@
-import { navIcon } from './dom.js?v=20261229-139';
-import { createLiquidGlassLens } from './liquid-glass-lens.js?v=20261229-139';
+import { navIcon } from './dom.js?v=20261229-141';
 
 export const NAV_ITEMS = [
   { route: 'home', label: '片库', icon: 'library' },
@@ -37,7 +36,27 @@ export function navigationMarkup() {
 export function createNavigation({ root, onNavigate }) {
   root.innerHTML = navigationMarkup();
   let lens = null;
+  let lensLoading = false;
+  let lensScheduled = false;
   let activeRoute = null;
+  const loadLens = () => {
+    if (lens || lensLoading) return;
+    lensLoading = true;
+    import('./liquid-glass-lens.js?v=20261229-141')
+      .then(({ createLiquidGlassLens }) => {
+        lensLoading = false;
+        if (!root.isConnected) return;
+        lens = createLiquidGlassLens(root, activeRoute || 'home');
+      })
+      .catch(() => { lensLoading = false; });
+  };
+  const scheduleLens = () => {
+    if (lens || lensLoading || lensScheduled) return;
+    lensScheduled = true;
+    const start = () => { lensScheduled = false; loadLens(); };
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(start, { timeout: 1500 });
+    else setTimeout(start, 150);
+  };
   root.addEventListener('click', event => {
     const route = event.target.closest('[data-route]')?.dataset.route;
     if (route) onNavigate(route);
@@ -61,8 +80,8 @@ export function createNavigation({ root, onNavigate }) {
           }
         });
       }
-      if (!lens) lens = createLiquidGlassLens(root, next);
-      else lens.setValue(next);
+      if (lens) lens.setValue(next);
+      else scheduleLens();
     }
   };
 }

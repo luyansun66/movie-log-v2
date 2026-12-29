@@ -1,9 +1,9 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261229-139';
-import { formatCalendarDate } from './release-date.js?v=20261229-139';
-import { localDateString } from './model.js?v=20261229-139';
-import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261229-139';
-import { openGlobeExplorer } from './globe-explorer.js?v=20261229-139';
-import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261229-139';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261229-141';
+import { formatCalendarDate } from './release-date.js?v=20261229-141';
+import { localDateString } from './model.js?v=20261229-141';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261229-141';
+import { openGlobeExplorer } from './globe-explorer.js?v=20261229-141';
+import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261229-141';
 import {
   availableYears,
   buildMonthGrid,
@@ -12,12 +12,40 @@ import {
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261229-139';
+} from './statistics.js?v=20261229-141';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+
+export const JOURNEY_COUNTRY_PREVIEW_COUNT = 5;
+
+export function journeyCountryRowsMarkup(groups, { expanded = false } = {}) {
+  const collapsible = groups.length > JOURNEY_COUNTRY_PREVIEW_COUNT;
+  const hideExtra = collapsible && !expanded;
+  const rows = groups.map((group, index) => {
+    const visibleSubregions = group.subregions.filter(subregion => subregion.filmCount > 0);
+    const subregions = visibleSubregions.length
+      ? '<span class="stats-journey__subregions">' + visibleSubregions.map(subregion =>
+          escapeHTML(subregion.label) + ' ' + subregion.filmCount + ' 部').join(' · ') + '</span>'
+      : '';
+    const hidden = hideExtra && index >= JOURNEY_COUNTRY_PREVIEW_COUNT ? ' hidden' : '';
+    return '<div class="stats-journey__row" role="listitem"' + hidden + '>' +
+      '<span class="stats-journey__name">' + escapeHTML(group.label) + '</span>' +
+      '<span class="stats-journey__count">' + group.filmCount + ' 部 · ' + group.viewingCount + ' 场</span>' +
+      subregions +
+    '</div>';
+  }).join('');
+  if (!rows) return '';
+  const toggle = collapsible
+    ? '<button class="stats-journey__toggle" type="button" data-stats-journey-toggle aria-expanded="' + (expanded ? 'true' : 'false') + '" aria-controls="stats-journey-countries">' +
+        '<span data-stats-journey-toggle-label>' + (expanded ? '收起国家列表' : '展开全部 ' + groups.length + ' 个国家') + '</span>' +
+        '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>' +
+      '</button>'
+    : '';
+  return '<div class="stats-journey__rows" id="stats-journey-countries" role="list">' + rows + '</div>' + toggle;
+}
 
 function formatAge(value) {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
@@ -97,7 +125,7 @@ export function openStatsPagePanel({
   const today = localDateString(new Date());
   const currentYear = Number(today.slice(0, 4));
   const currentMonth = Number(today.slice(5, 7));
-  const state = { view: 'month', year: currentYear, month: currentMonth, journeyYear: 'all' };
+  const state = { view: 'month', year: currentYear, month: currentMonth, journeyYear: 'all', journeyExpanded: false };
   let currentFilms = films;
   let currentViewings = viewings;
   let currentFilmsById = new Map(films.map(film => [film.id, film]));
@@ -340,18 +368,7 @@ export function openStatsPagePanel({
       ? scopeLabel + '看过的电影来自 ' + journey.regionCount + ' 个国家 / 地区'
       : scopeLabel + '还没有可标记的国家 / 地区';
     currentJourney = Object.assign({}, journey, { scopeLabel, scopeSummary });
-    const rows = journey.groups.map(group => {
-      const visibleSubregions = group.subregions.filter(subregion => subregion.filmCount > 0);
-      const subregions = visibleSubregions.length
-        ? '<span class="stats-journey__subregions">' + visibleSubregions.map(subregion =>
-            escapeHTML(subregion.label) + ' ' + subregion.filmCount + ' 部').join(' · ') + '</span>'
-        : '';
-      return '<div class="stats-journey__row" role="listitem">' +
-        '<span class="stats-journey__name">' + escapeHTML(group.label) + '</span>' +
-        '<span class="stats-journey__count">' + group.filmCount + ' 部 · ' + group.viewingCount + ' 场</span>' +
-        subregions +
-      '</div>';
-    }).join('');
+    const countries = journeyCountryRowsMarkup(journey.groups, { expanded: state.journeyExpanded });
     const unmapped = journey.unmapped.filmCount
       ? '<p class="stats-journey__note">另有 ' + journey.unmapped.filmCount + ' 部电影的国家 / 地区未识别，暂未标在地图上。</p>' : '';
     const previewLabel = '球体预览，可左右拖动旋转；点击进入独立探索视图，' + scopeSummary;
@@ -370,7 +387,7 @@ export function openStatsPagePanel({
         '<canvas class="stats-globe-preview__canvas" data-stats-globe-preview aria-hidden="true"></canvas>' +
         '<span class="stats-globe-preview__hint">拖动旋转 · 点击探索</span>' +
       '</button>' +
-      (rows ? '<div class="stats-journey__rows" role="list">' + rows + '</div>' : '') + unmapped +
+      countries + unmapped +
     '</section>';
   };
 
@@ -579,6 +596,20 @@ export function openStatsPagePanel({
         .filter(entry => entry.viewing.watchedOn === date);
       if (entries.length === 1) openFilm(entries[0].film, dayButton);
       else openDayDialog(date);
+      return;
+    }
+    const journeyToggle = event.target.closest('[data-stats-journey-toggle]');
+    if (journeyToggle) {
+      state.journeyExpanded = !state.journeyExpanded;
+      const rows = [...content.querySelectorAll('#stats-journey-countries .stats-journey__row')];
+      rows.forEach((row, index) => {
+        row.hidden = !state.journeyExpanded && index >= JOURNEY_COUNTRY_PREVIEW_COUNT;
+      });
+      journeyToggle.setAttribute('aria-expanded', String(state.journeyExpanded));
+      const label = journeyToggle.querySelector('[data-stats-journey-toggle-label]');
+      if (label) {
+        label.textContent = state.journeyExpanded ? '收起国家列表' : '展开全部 ' + rows.length + ' 个国家';
+      }
       return;
     }
     const globeButton = event.target.closest('[data-stats-globe-open]');

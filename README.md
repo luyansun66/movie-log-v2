@@ -22,13 +22,18 @@ node server.mjs
 
 GitHub Pages 版通过独立的 HTTPS 后端完成站内搜索、资料自动填写和海报加载。观影档案、评分和备注仍保存在原网址的浏览器里。底部导航旁的片库搜索始终在设备上运行。
 
-### 部署 GitHub Pages 的搜索后端
+### 用 Cloudflare Pages Functions 部署搜索后端
 
-1. 从 [Render 部署入口](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fluyansun66%2Fmovie-log-v2) 部署仓库的 `render.yaml`。配置使用免费 Web Service，只提供搜索 API 和健康检查，无需数据库。免费实例闲置后会休眠，首次搜索可能等约一分钟。
-2. 等部署成功后，把实际的 HTTPS 服务地址写入 `index.html` 的 `douban-api-origin` 标签。保留原 GitHub Pages 网址，更新资产版本后推送，即可从原站点测试搜索和自动填写。
-3. 如果将来迁移站点，需要同步调整前端的托管域名判断和后端的 `MOVIE_LOG_PAGES_ORIGIN`。跨域设置允许指定浏览器来源访问，不是账号认证。
+前端保留在原 GitHub Pages 网址，Cloudflare 只运行豆瓣搜索、影片详情和海报代理。使用 Pages 免费额度即可，无需独立服务器、搜索数据库或豆瓣 API Key。Cloudflare 只接收搜索和取资料所需的请求，观影记录和备份仍留在设备上。
 
-添加页的「豆瓣实验数据」搜索通过 `server.mjs` 的三个接口代理读取豆瓣移动网页：`/api/douban/search`、`/api/douban/movie/:id`、`/api/douban/image`。它不需要 API 密钥，但**不是豆瓣授权的接口**，可能因安全验证、限流、字段变化或页面改版随时失效。请仅用于个人低频查询，不要批量抓取；本实验不会绕过验证码、登录或其他访问限制。若以后公开使用，应替换为有授权的数据源。
+1. 在 [Cloudflare Pages](https://developers.cloudflare.com/pages/get-started/git-integration/) 创建连接 `luyansun66/movie-log-v2` 的项目。生产分支填 `main`，框架预设选无，构建命令填 `exit 0`，输出目录填 `cloudflare-public`。根目录留空。Cloudflare 会从仓库根目录的 `functions/` 构建接口。
+2. 部署后验证 `/health`，再用真实影片测试搜索、详情和海报。线上接口要求原网站的浏览器来源，可用 `curl -H 'Origin: https://luyansun66.github.io' 'https://<Pages 项目>.pages.dev/api/douban/search?q=Arrival'` 检查搜索。`/health` 只检查后端是否启动，不能确认豆瓣是否可用。
+3. 验证成功后，把实际的 `https://….pages.dev` 地址写入 `index.html` 的 `douban-api-origin` 标签，更新资产版本后推送。在原网站的「添加电影」里验证搜索并选中一部影片，确认资料和海报填入。
+4. 测试环境如需改用其他前端来源，可设置 `MOVIE_LOG_PAGES_ORIGIN`。默认允许 `https://luyansun66.github.io`。跨域设置允许指定浏览器来源访问，无账号认证能力。
+
+在本地可继续用 `node server.mjs`。本地服务和 Pages Functions 共用 `douban-api.mjs` 的三个接口（`/api/douban/search`、`/api/douban/movie/:id`、`/api/douban/image`）。搜索和详情使用已经在本地验证过的豆瓣移动网页接口。这些接口未经豆瓣官方授权，可能因安全验证、限流、字段变化或页面改版失效。请仅用于个人低频查询，避免批量抓取。遇到验证码或登录要求时保留手动填写。若以后公开使用，应替换为有授权的数据源。
+
+如需在本地检查 Pages 路由，可运行 `npx wrangler pages dev cloudflare-public`，然后对 Wrangler 显示的地址使用上述验证命令。仓库保留 `render.yaml` 供已有的 Node 后端部署使用。
 
 搜索和详情响应带 `no-store`，海报由浏览器缓存一天；Service Worker 不缓存 `/api/` 请求。代理只接受豆瓣图片域名，不把任意 URL 当作图片转发地址。主演取前 5 位；上映日期只在豆瓣返回的日期与影片年份一致时填入，否则仅保存年份，避免把后来的重映日当作首映日。
 

@@ -111,7 +111,7 @@ test('the Pages search server exposes only its API and accepts requests from the
   await withServer(async (url, init) => {
     upstream.push(String(url));
     if (url.includes('doubanio.com')) {
-      assert.equal(init.redirect, 'error');
+      assert.equal(init.redirect, 'manual');
       return new Response(new Uint8Array([255, 216, 255, 217]), { headers: { 'content-type': 'image/jpeg' } });
     }
     if (url.endsWith('/movie/12')) return jsonResponse({ id: '12', title: '降临', year: '2016' });

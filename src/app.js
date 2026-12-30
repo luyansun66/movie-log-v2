@@ -1,8 +1,8 @@
-import { createArchiveStore } from './store.js?v=20261230-151';
-import { orderedFilms } from './model.js?v=20261230-151';
-import { createNavigation, createNavigationState } from './navigation.js?v=20261230-151';
-import { renderPosterWall } from './poster-wall.js?v=20261230-151';
-import { homeScreenMarkup } from './home-screen.js?v=20261230-151';
+import { createArchiveStore } from './store.js?v=20261230-153';
+import { orderedFilms } from './model.js?v=20261230-153';
+import { createNavigation, createNavigationState } from './navigation.js?v=20261230-153';
+import { renderPosterWall } from './poster-wall.js?v=20261230-153';
+import { homeScreenMarkup } from './home-screen.js?v=20261230-153';
 
 function lazyModule(loader) {
   let promise;
@@ -12,11 +12,11 @@ function lazyModule(loader) {
   };
 }
 
-const loadViewingCards = lazyModule(() => import('./viewing-cards.js?v=20261230-151'));
-const loadFilmDetail = lazyModule(() => import('./detail.js?v=20261230-151'));
-const loadAddMovies = lazyModule(() => import('./add-movies.js?v=20261230-151'));
-const loadLibrarySearch = lazyModule(() => import('./library-search.js?v=20261230-151'));
-const loadWallSnapshot = lazyModule(() => import('./wall-snapshot.js?v=20261230-151'));
+const loadViewingCards = lazyModule(() => import('./viewing-cards.js?v=20261230-153'));
+const loadFilmDetail = lazyModule(() => import('./detail.js?v=20261230-153'));
+const loadAddMovies = lazyModule(() => import('./add-movies.js?v=20261230-153'));
+const loadLibrarySearch = lazyModule(() => import('./library-search.js?v=20261230-153'));
+const loadWallSnapshot = lazyModule(() => import('./wall-snapshot.js?v=20261230-153'));
 
 const store = createArchiveStore();
 const appShell = document.querySelector('#app');
@@ -129,7 +129,7 @@ async function openStatsPage() {
   statsPageOpening = true;
   try {
     const [{ openStatsPagePanel }, { films, viewings }] = await Promise.all([
-      import('./stats-page.js?v=20261230-151'),
+      import('./stats-page.js?v=20261230-153'),
       loadLibraryData()
     ]);
     if (statsPage?.isOpen()) return;
@@ -374,7 +374,7 @@ function registerServiceWorker() {
       location.reload();
     });
   }
-  navigator.serviceWorker.register('./sw.js?v=20261230-151', { scope: './' })
+  navigator.serviceWorker.register('./sw.js?v=20261230-153', { scope: './' })
     .then(registration => registration.update())
     .catch(() => {});
 }

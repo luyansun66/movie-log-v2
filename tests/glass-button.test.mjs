@@ -30,7 +30,7 @@ test('glass save buttons carry the reference rim, highlight, hover and press tre
   assert.match(app, /\.glass-button\[data-glass-ready\]:hover, \.glass-button\[data-glass-ready\]:active \{ transform: none; \}/);
   assert.match(app, /\.glass-button:active \{ transform: scale\(1\.08\)/);
   assert.match(app, /\.glass-button:hover \{ transform: scale\(1\.04\)/);
-  assert.match(app, /\.form-submit \{ display: flex; width: auto; min-width: 0; min-height: 48px; margin: 0 auto; padding: 0 24px; font-size: 16px; \}/);
+  assert.match(app, /\.form-submit \{ display: flex; width: auto; min-width: 0; min-height: 48px; margin: 0 auto; padding: 0 24px; font-size: 16px; font-weight: 600; \}/);
   assert.doesNotMatch(app, /\.form-submit \{[^}]*linear-gradient\(180deg, rgba\(52,53,58/);
   assert.match(detail, /\.viewing-sheet-header button:not\(\.glass-button\)/);
   assert.match(detail, /\.viewing-sheet-header \.glass-button \{ justify-self: end; min-height: 40px; padding: 0 20px; font-size: 14px; \}/);

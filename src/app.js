@@ -1,8 +1,8 @@
-import { createArchiveStore } from './store.js?v=20261229-142';
-import { orderedFilms } from './model.js?v=20261229-142';
-import { createNavigation, createNavigationState } from './navigation.js?v=20261229-142';
-import { renderPosterWall } from './poster-wall.js?v=20261229-142';
-import { homeScreenMarkup } from './home-screen.js?v=20261229-142';
+import { createArchiveStore } from './store.js?v=20261230-146';
+import { orderedFilms } from './model.js?v=20261230-146';
+import { createNavigation, createNavigationState } from './navigation.js?v=20261230-146';
+import { renderPosterWall } from './poster-wall.js?v=20261230-146';
+import { homeScreenMarkup } from './home-screen.js?v=20261230-146';
 
 function lazyModule(loader) {
   let promise;
@@ -12,10 +12,11 @@ function lazyModule(loader) {
   };
 }
 
-const loadViewingCards = lazyModule(() => import('./viewing-cards.js?v=20261229-142'));
-const loadFilmDetail = lazyModule(() => import('./detail.js?v=20261229-142'));
-const loadAddMovies = lazyModule(() => import('./add-movies.js?v=20261229-142'));
-const loadLibrarySearch = lazyModule(() => import('./library-search.js?v=20261229-142'));
+const loadViewingCards = lazyModule(() => import('./viewing-cards.js?v=20261230-146'));
+const loadFilmDetail = lazyModule(() => import('./detail.js?v=20261230-146'));
+const loadAddMovies = lazyModule(() => import('./add-movies.js?v=20261230-146'));
+const loadLibrarySearch = lazyModule(() => import('./library-search.js?v=20261230-146'));
+const loadWallSnapshot = lazyModule(() => import('./wall-snapshot.js?v=20261230-146'));
 
 const store = createArchiveStore();
 const appShell = document.querySelector('#app');
@@ -33,6 +34,8 @@ let librarySearch = null;
 let librarySearchOpening = false;
 let statsPage = null;
 let statsPageOpening = false;
+let posterWall = null;
+let snapshotDialog = null;
 
 function showToast(message) {
   toast.textContent = message; toast.classList.add('visible'); clearTimeout(toastTimer);
@@ -126,7 +129,7 @@ async function openStatsPage() {
   statsPageOpening = true;
   try {
     const [{ openStatsPagePanel }, { films, viewings }] = await Promise.all([
-      import('./stats-page.js?v=20261229-142'),
+      import('./stats-page.js?v=20261230-146'),
       loadLibraryData()
     ]);
     if (statsPage?.isOpen()) return;
@@ -177,6 +180,37 @@ function openDetailFromPage(film, sourceElement) {
   });
 }
 
+async function captureWall() {
+  if (snapshotDialog || detailHandle || detailOpening || librarySearchOpening || librarySearch?.isOpen()) return;
+  if (!posterWall) return showToast('添加电影后即可截取海报墙');
+  if (posterWall.editing) return showToast('请先完成或取消排序');
+  const frame = posterWall.readFrame();
+  if (!frame.tiles.some(tile => tile.image)) return showToast('当前屏幕没有可截取的海报');
+  const dialog = document.createElement('dialog');
+  dialog.className = 'wall-snapshot';
+  dialog.setAttribute('aria-label', '海报墙快照');
+  dialog.innerHTML = '<button class="snapshot-pending" type="button">正在生成快照 · 取消</button>';
+  dialog.firstElementChild.onclick = () => dialog.close();
+  overlayRoot.append(dialog);
+  snapshotDialog = dialog;
+  dialog.addEventListener('close', () => { dialog.remove(); snapshotDialog = null; }, { once: true });
+  try {
+    dialog.showModal();
+    toast.classList.remove('visible');
+    // Match the recorded flash at 0, 17, 33, 67, 117, 167 and 260 ms.
+    const flash = matchMedia('(prefers-reduced-motion: reduce)').matches ? null :
+      viewRoot.animate({ opacity: [0, .43, .63, .85, .94, .985, 1], offset: [0, .065, .127, .258, .45, .642, 1] }, 260);
+    const { previewSnapshot } = await loadWallSnapshot();
+    if (dialog.open) await previewSnapshot(dialog, frame, flash?.finished);
+  } catch (error) {
+    if (snapshotDialog !== dialog) return;
+    if (!dialog.open) { dialog.remove(); snapshotDialog = null; return; }
+    dialog.close();
+    console.error('海报墙快照生成失败', error);
+    showToast('快照生成失败，请检查海报是否加载完成后重试');
+  }
+}
+
 async function showHome() {
   const requestId = navigationState.begin('home');
   route = navigationState.active; nav.setActive(route);
@@ -184,11 +218,18 @@ async function showHome() {
   if (!navigationState.isCurrent(requestId)) return;
   appShell.dataset.route = 'home';
   viewRoot.innerHTML = homeScreenMarkup();
+  posterWall = null;
   if (!films.length) return;
-  renderPosterWall(viewRoot.querySelector('[data-wall]'), films, {
+  posterWall = renderPosterWall(viewRoot.querySelector('[data-wall]'), films, {
     onOpen: openDetailFromPage,
     onOrder: ids => store.saveArchiveOrder(ids),
   });
+  try {
+    if (!localStorage.getItem('mujian-wall-snapshot-hint') && films.some(film => film.posterDataUrl || film.posterUrl)) {
+      showToast('再点一次「片库」，截取当前海报墙');
+      localStorage.setItem('mujian-wall-snapshot-hint', '1');
+    }
+  } catch { /* The hint is optional if storage is unavailable. */ }
 }
 
 async function showHistory(preferredId = selectedHistoryId) {
@@ -200,6 +241,7 @@ async function showHistory(preferredId = selectedHistoryId) {
     ]);
     if (!navigationState.isCurrent(requestId)) return;
     appShell.dataset.route = 'history';
+    posterWall = null;
     renderViewingCards(viewRoot, films, viewings, preferredId, {
       onSelect: id => { selectedHistoryId = id || null; },
       onAdd: () => showAdd(),
@@ -238,6 +280,7 @@ async function showDetail(film, sourceElement) {
         await store.saveFilm(updated);
         for (const key of Object.keys(film)) if (!(key in updated)) delete film[key];
         Object.assign(film, updated);
+        posterWall?.updateFilm(film);
         refreshHistory = true;
         showToast('电影档案已保存');
       },
@@ -274,6 +317,7 @@ async function showAdd(rewatchFilmId = null) {
     const [{ renderAddMovies }, films] = await Promise.all([loadAddMovies(), store.listFilms()]);
     if (!navigationState.isCurrent(requestId)) return;
     appShell.dataset.route = 'add';
+    posterWall = null;
     renderAddMovies(viewRoot, films, {
       onCancel: () => navigate(returnRoute),
       onFirstViewing: async (film, viewing) => {
@@ -300,11 +344,14 @@ function navigate(target) {
   return showHome();
 }
 
-const nav = createNavigation({ root: document.querySelector('#tab-bar'), onNavigate: navigate });
+const nav = createNavigation({ root: document.querySelector('#tab-bar'), onNavigate: target => {
+  if (target === 'home' && route === 'home' && appShell.dataset.route === 'home') return captureWall();
+  return navigate(target);
+} });
 librarySearchTrigger?.addEventListener('click', () => { openLibrarySearch(); });
 window.addEventListener('keydown', event => {
   if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== 'k') return;
-  if (detailHandle || statsPage?.isOpen()) return;
+  if (snapshotDialog || detailHandle || statsPage?.isOpen()) return;
   event.preventDefault();
   if (librarySearch?.isOpen()) librarySearch.focus();
   else openLibrarySearch();
@@ -319,7 +366,7 @@ function registerServiceWorker() {
       location.reload();
     });
   }
-  navigator.serviceWorker.register('./sw.js?v=20261229-142', { scope: './' })
+  navigator.serviceWorker.register('./sw.js?v=20261230-146', { scope: './' })
     .then(registration => registration.update())
     .catch(() => {});
 }

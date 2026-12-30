@@ -1,4 +1,4 @@
-import { normalizeFocalPoint } from './poster.js?v=20261229-142';
+import { normalizeFocalPoint } from './poster.js?v=20261230-146';
 
 function requiredText(value, label) {
   const text = String(value ?? '').trim();

@@ -1,5 +1,21 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261229-142';
-import { reorderIds } from './gestures.js?v=20261229-142';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261230-146';
+import { reorderIds } from './gestures.js?v=20261230-146';
+
+// Freeze the geometry before opening a modal or waiting for images to decode.
+export function readWallFrame(grid, films, viewport) {
+  const { width, height, offsetLeft, offsetTop } = viewport;
+  const tiles = [];
+  for (const tile of grid.children) {
+    const rect = tile.getBoundingClientRect();
+    if (rect.top >= offsetTop + height) break;
+    if (rect.bottom <= offsetTop || rect.right <= offsetLeft || rect.left >= offsetLeft + width) continue;
+    tiles.push({
+      x: rect.left - offsetLeft, y: rect.top - offsetTop, width: rect.width, height: rect.height,
+      image: tile.querySelector('img'), focal: films.get(tile.dataset.filmId).posterFocalPoint
+    });
+  }
+  return { width, height, tiles };
+}
 
 export function renderPosterWall(container, films, { onOpen, onOrder }) {
   let order = films.map(film => film.id);
@@ -58,10 +74,16 @@ export function renderPosterWall(container, films, { onOpen, onOrder }) {
   const endPointer = () => { clearTimeout(holdTimer); holdTimer = null; container.querySelector('.is-dragging')?.classList.remove('is-dragging'); dragged = null; };
   container.addEventListener('pointerup', endPointer);
   container.addEventListener('pointercancel', endPointer);
+  container.addEventListener('contextmenu', event => {
+    if (event.target.closest('[data-film-id]')) event.preventDefault();
+  });
+  container.addEventListener('dragstart', event => {
+    if (event.target.closest('[data-film-id]')) event.preventDefault();
+  });
   container.addEventListener('click', async event => {
+    if (event.target.closest('[data-cancel-order]')) { suppressClick = false; cancel(); return; }
+    if (event.target.closest('[data-save-order]')) { suppressClick = false; await save(); return; }
     if (suppressClick) { event.preventDefault(); event.stopPropagation(); suppressClick = false; return; }
-    if (event.target.closest('[data-cancel-order]')) { cancel(); return; }
-    if (event.target.closest('[data-save-order]')) { await save(); return; }
     const tile = event.target.closest('[data-film-id]');
     if (!tile) return;
     if (editing) { selected = tile.dataset.filmId; container.querySelectorAll('.poster-tile--selected').forEach(el => el.classList.remove('poster-tile--selected')); tile.classList.add('poster-tile--selected'); }
@@ -80,4 +102,16 @@ export function renderPosterWall(container, films, { onOpen, onOrder }) {
       container.querySelector('[data-film-id="' + CSS.escape(selected) + '"]')?.focus();
     }
   });
+  return {
+    get editing() { return editing; },
+    readFrame() {
+      const viewport = window.visualViewport || { width: innerWidth, height: innerHeight, offsetLeft: 0, offsetTop: 0 };
+      return readWallFrame(container.querySelector('.poster-grid'), byId, viewport);
+    },
+    updateFilm(film) {
+      byId.set(film.id, film);
+      const tile = container.querySelector('[data-film-id="' + CSS.escape(film.id) + '"]');
+      if (tile) tile.innerHTML = filmPoster(film);
+    }
+  };
 }

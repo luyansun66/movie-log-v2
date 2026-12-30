@@ -1,6 +1,6 @@
 .poster-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; background: var(--page-bg); }
-.poster-tile { position: relative; aspect-ratio: 2 / 3; min-width: 0; overflow: hidden; padding: 0; border: 0; border-radius: 1px; background: #e8ebf0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
-.poster-tile > img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 320ms cubic-bezier(.2,.75,.2,1), filter 220ms ease; }
+.poster-tile { position: relative; aspect-ratio: 2 / 3; min-width: 0; overflow: hidden; padding: 0; border: 0; border-radius: 1px; background: #e8ebf0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.poster-tile > img { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; -webkit-user-drag: none; -webkit-touch-callout: none; transition: transform 320ms cubic-bezier(.2,.75,.2,1), filter 220ms ease; }
 .poster-tile:active > img { transform: scale(.97); }
 .poster-placeholder { display: block; width: 100%; height: 100%; background: radial-gradient(ellipse at 30% 10%, #ffffff, transparent 65%), linear-gradient(155deg, #eceef2, #d9dde5 72%); }
 .poster-tile--selected { z-index: 1; outline: 2px solid var(--accent-strong); outline-offset: -3px; }
@@ -10,7 +10,40 @@
 .poster-tile.is-dragging { z-index: 3; opacity: .62; transform: scale(.94); }
 .poster-edit-bar { position: fixed; z-index: 22; left: 50%; bottom: calc(var(--safe-bottom) + var(--nav-height) + 25px); display: flex; gap: 9px; padding: 7px; border-radius: 18px; transform: translateX(-50%); }
 .poster-edit-bar button { display: grid; width: 42px; height: 42px; place-items: center; padding: 0; border: 0; border-radius: 13px; background: transparent; color: var(--ink); cursor: pointer; }
-.poster-edit-bar [data-save-order] { background: #17181c; color: #fff; font-weight: 680; }
+.poster-edit-bar [data-save-order] { background: var(--accent-strong); color: #fff; font-weight: 680; box-shadow: 0 5px 14px rgba(47,123,246,.32); }
+.poster-edit-bar [data-save-order]:active { background: #1f6fe5; transform: scale(.96); }
 .poster-edit-bar svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 @media (min-width: 760px) { .poster-grid { gap: 6px; padding: 0 26px; } }
 @media (prefers-reduced-motion: reduce) { .poster-grid.is-editing .poster-tile { animation: none; } }
+/* The poster wall scrolls the document; hide its vertical scroll indicator while browsing this screen. */
+html:has(.home-screen), body:has(.home-screen) { scrollbar-width: none; -ms-overflow-style: none; }
+html:has(.home-screen)::-webkit-scrollbar, body:has(.home-screen)::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* Keep the live wall and dock visible through the shutter, then reveal the PNG. */
+html:has(.wall-snapshot[open]) { overflow: hidden; }
+.wall-snapshot { position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: calc(var(--safe-top) + 12px) 20px calc(var(--safe-bottom) + 18px); border: none; background: transparent; color: white; overflow: hidden; overscroll-behavior: contain; touch-action: pinch-zoom; }
+.wall-snapshot[open] { display: grid; grid-template-rows: 44px minmax(0, 1fr) 52px; gap: 18px; justify-items: center; }
+.wall-snapshot::backdrop { background: transparent; }
+.wall-snapshot.is-ready::before { content: ''; position: absolute; inset: -45px; z-index: -1; background: linear-gradient(rgba(13,14,17,.72), rgba(13,14,17,.84)), var(--snapshot-image) center / cover, #101114; filter: blur(22px); animation: snapshot-fade 220ms ease-out; }
+body:has(.wall-snapshot.is-ready[open]) .tab-dock { visibility: hidden; }
+.wall-snapshot button, .snapshot-save { display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid rgba(255,255,255,.22); border-radius: 999px; background: rgba(255,255,255,.13); color: white; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.wall-snapshot [hidden] { display: none; }
+.wall-snapshot svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wall-snapshot .snapshot-pending { grid-row: 2; align-self: center; padding: 10px 18px; font-size: .875rem; background: rgba(15,16,19,.86); animation: snapshot-fade 160ms ease 600ms backwards; }
+.snapshot-close { justify-self: start; width: 44px; height: 44px; }
+.snapshot-photo { display: grid; place-items: center; width: 100%; min-height: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.snapshot-photo img { max-width: 100%; max-height: 100%; border-radius: 12px; box-shadow: 0 12px 48px rgba(0,0,0,.32); -webkit-touch-callout: default; animation: snapshot-in 320ms var(--ease-out); }
+.snapshot-actions { display: flex; gap: 12px; }
+.snapshot-actions .snapshot-save { gap: 8px; padding: 0 32px; background: #fff; color: var(--ink); font-weight: 600; text-decoration: none; }
+.snapshot-share { width: 52px; }
+.snapshot-close, .snapshot-actions { animation: snapshot-fade 200ms ease-out; }
+.snapshot-actions > :active, .snapshot-close:active { transform: scale(.96); }
+.snapshot-message { position: absolute; top: calc(var(--safe-top) + 24px); font-size: .875rem; pointer-events: none; }
+@keyframes snapshot-fade { from { opacity: 0; } }
+@keyframes snapshot-in { from { opacity: .5; transform: scale(1.14); } }
+@media (orientation: landscape) and (max-height: 540px) {
+  .wall-snapshot[open] { grid-template: 1fr / 52px minmax(0, 1fr) 52px; padding: 14px max(16px, env(safe-area-inset-right)) max(14px, var(--safe-bottom)) max(16px, env(safe-area-inset-left)); }
+  .snapshot-actions { align-self: center; flex-direction: column; }
+  .snapshot-actions .snapshot-save { width: 52px; height: 52px; padding: 0; font-size: 0; gap: 0; }
+  .snapshot-share { height: 52px; }
+}

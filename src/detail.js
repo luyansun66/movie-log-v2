@@ -1,9 +1,11 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261230-146';
-import { openNewViewingSheet } from './detail-editor.js?v=20261230-146';
-import { releaseDateInputValue, releaseDateLabel } from './release-date.js?v=20261230-146';
-import { localDateString, newestViewingFirst, oldestViewingFirst } from './model.js?v=20261230-146';
-import { posterSourceDataUrl, posterStyle } from './poster.js?v=20261230-146';
-import { openPosterCrop } from './poster-crop.js?v=20261230-146';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261230-151';
+import { openNewViewingSheet } from './detail-editor.js?v=20261230-151';
+import { releaseDateInputValue, releaseDateLabel } from './release-date.js?v=20261230-151';
+import { localDateString, newestViewingFirst, oldestViewingFirst } from './model.js?v=20261230-151';
+import { posterSourceDataUrl, posterStyle } from './poster.js?v=20261230-151';
+import { openPosterCrop } from './poster-crop.js?v=20261230-151';
+
+import { mountFilmStills } from './film-stills.js?v=20261230-151';
 
 const joined = value => Array.isArray(value) ? value.filter(Boolean).join('、') : String(value || '').trim();
 const listValues = value => (Array.isArray(value) ? value : String(value || '').split(/[,，、\n]/)).map(item => String(item).trim()).filter(Boolean);
@@ -180,6 +182,7 @@ export function detailBodyMarkup(film, viewings, { openViewingIds } = {}) {
     '<header class="detail-film">' + detailHeroMarkup(film) + '<div class="detail-film-heading">' + titleBlock + headingGap + ratingBlock + headingGap + genresBlock + '</div></header>' +
     credits + facts +
   '</section>' +
+  '<section data-film-stills></section>' +
   '<section class="detail-viewings" aria-label="观影记录">' + viewingRecords +
     '<button class="detail-record-add" type="button" data-add-viewing>添加观影记录</button>' +
   '</section>';
@@ -206,7 +209,7 @@ async function decodeImage(src) {
   return image;
 }
 
-export function openFilmDetail({ film, viewings, sourceElement, root, reduceMotion = false, onClose, onSaveFilm, onEditViewing, onAddViewing, onDeleteViewing }) {
+export function openFilmDetail({ film, viewings, sourceElement, root, screenshotStore, reduceMotion = false, onClose, onSaveFilm, onEditViewing, onAddViewing, onDeleteViewing }) {
   let currentFilm = film;
   let records = [...viewings];
   if (!records.length && film.latestViewing) records.push(film.latestViewing);
@@ -235,6 +238,7 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
   const content = overlay.querySelector('.detail-content');
   const closeButton = overlay.querySelector('.detail-close');
   hero = content.querySelector('.detail-hero');
+  const stills = screenshotStore ? mountFilmStills(content.querySelector('[data-film-stills]'), { store: screenshotStore, filmId: film.id }) : null;
 
   function refreshReflection(record) {
     if (!record || !openViewingIds.has(record.dataset.viewingId)) return;
@@ -274,7 +278,9 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
 
   function renderBody({ focusField = null, focusPoster = false } = {}) {
     const scrollTop = overlay.scrollTop;
+    const stillsElement = content.querySelector('[data-film-stills]');
     content.innerHTML = detailBodyMarkup(currentFilm, records, { openViewingIds });
+    if (stillsElement) content.querySelector('[data-film-stills]').replaceWith(stillsElement);
     content.querySelectorAll('.detail-viewing-record').forEach(refreshReflection);
     overlay.setAttribute('aria-label', currentFilm.title + ' 电影详情');
     overlay.scrollTop = scrollTop;
@@ -605,7 +611,7 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
     dialog.setAttribute('aria-labelledby', 'detail-delete-title');
     dialog.innerHTML = '<div class="detail-delete-confirm__card"><h2 id="detail-delete-title">' +
       (removesFilm ? '删除最后一条观影记录？' : '删除这条观影记录？') +
-      '</h2><p>' + (removesFilm ? '这部电影和海报会从片库一并移除，删除后无法恢复。' : '删除后无法恢复。') +
+      '</h2><p>' + (removesFilm ? '这部电影、海报和影片截图会从片库一并移除，删除后无法恢复。' : '删除后无法恢复。') +
       '</p><div><button type="button" data-cancel-delete>取消</button><button type="button" data-confirm-delete>' +
       (removesFilm ? '删除电影和记录' : '删除记录') + '</button></div></div>';
     content.append(dialog);
@@ -773,6 +779,7 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
   const animation = !reduceMotion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const close = () => {
+    if (overlay.querySelector('dialog[open]')) return;
     if (closePromise) return closePromise;
     closePromise = (async () => {
       if (activeSave) {
@@ -783,6 +790,7 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
         const saved = await commitInlineEdit();
         if (!saved) { closePromise = null; return; }
       }
+      await stills?.whenIdle();
       closing = true;
       content.classList.remove('is-ready');
       const backElement = sourceElement?.isConnected ? sourceElement.querySelector('img, .poster-placeholder') || sourceElement : null;
@@ -807,7 +815,7 @@ export function openFilmDetail({ film, viewings, sourceElement, root, reduceMoti
       const overlayFade = overlay.animate([{ opacity: getComputedStyle(overlay).opacity }, { opacity: 0 }], { duration: animation ? 330 : 150, fill: 'forwards', easing: animation ? 'cubic-bezier(.4,0,.8,.3)' : 'ease-out' });
       const returnMotion = movingPoster ? movingPoster.animate([rectStyle(start), rectStyle(target, sourceRadius)], { duration: 340, fill: 'forwards', easing: 'cubic-bezier(.4,.0,.8,.3)' }) : null;
       await Promise.all([overlayFade.finished.catch(() => {}), returnMotion?.finished.catch(() => {})]);
-      movingPoster?.remove(); overlay.remove(); sourceElement?.removeAttribute('aria-hidden');
+      stills?.destroy(); movingPoster?.remove(); overlay.remove(); sourceElement?.removeAttribute('aria-hidden');
       if (app) app.inert = previousInert[0];
       if (tabBar) tabBar.inert = previousInert[1];
       onClose?.(); sourceElement?.focus?.({ preventScroll: true });

@@ -1,5 +1,5 @@
-import { icon } from './dom.js?v=20261230-146';
-import { posterCropRect } from './poster.js?v=20261230-146';
+import { icon } from './dom.js?v=20261230-151';
+import { posterCropRect } from './poster.js?v=20261230-151';
 
 export function snapshotSize(width, height, pixelRatio) {
   const scale = Math.min(pixelRatio, Math.sqrt(12_000_000 / (width * height)));

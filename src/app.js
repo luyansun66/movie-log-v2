@@ -1,8 +1,8 @@
-import { createArchiveStore } from './store.js?v=20261230-146';
-import { orderedFilms } from './model.js?v=20261230-146';
-import { createNavigation, createNavigationState } from './navigation.js?v=20261230-146';
-import { renderPosterWall } from './poster-wall.js?v=20261230-146';
-import { homeScreenMarkup } from './home-screen.js?v=20261230-146';
+import { createArchiveStore } from './store.js?v=20261230-151';
+import { orderedFilms } from './model.js?v=20261230-151';
+import { createNavigation, createNavigationState } from './navigation.js?v=20261230-151';
+import { renderPosterWall } from './poster-wall.js?v=20261230-151';
+import { homeScreenMarkup } from './home-screen.js?v=20261230-151';
 
 function lazyModule(loader) {
   let promise;
@@ -12,11 +12,11 @@ function lazyModule(loader) {
   };
 }
 
-const loadViewingCards = lazyModule(() => import('./viewing-cards.js?v=20261230-146'));
-const loadFilmDetail = lazyModule(() => import('./detail.js?v=20261230-146'));
-const loadAddMovies = lazyModule(() => import('./add-movies.js?v=20261230-146'));
-const loadLibrarySearch = lazyModule(() => import('./library-search.js?v=20261230-146'));
-const loadWallSnapshot = lazyModule(() => import('./wall-snapshot.js?v=20261230-146'));
+const loadViewingCards = lazyModule(() => import('./viewing-cards.js?v=20261230-151'));
+const loadFilmDetail = lazyModule(() => import('./detail.js?v=20261230-151'));
+const loadAddMovies = lazyModule(() => import('./add-movies.js?v=20261230-151'));
+const loadLibrarySearch = lazyModule(() => import('./library-search.js?v=20261230-151'));
+const loadWallSnapshot = lazyModule(() => import('./wall-snapshot.js?v=20261230-151'));
 
 const store = createArchiveStore();
 const appShell = document.querySelector('#app');
@@ -129,7 +129,7 @@ async function openStatsPage() {
   statsPageOpening = true;
   try {
     const [{ openStatsPagePanel }, { films, viewings }] = await Promise.all([
-      import('./stats-page.js?v=20261230-146'),
+      import('./stats-page.js?v=20261230-151'),
       loadLibraryData()
     ]);
     if (statsPage?.isOpen()) return;
@@ -214,7 +214,15 @@ async function captureWall() {
 async function showHome() {
   const requestId = navigationState.begin('home');
   route = navigationState.active; nav.setActive(route);
-  const films = orderedFilms(await store.listFilms());
+  let films;
+  try { films = orderedFilms(await store.listFilms()); }
+  catch (error) {
+    if (error.name !== 'BlockedError') throw error;
+    showToast(error.message);
+    const loading = viewRoot.querySelector('.boot-loading p');
+    if (loading) loading.textContent = error.message;
+    return;
+  }
   if (!navigationState.isCurrent(requestId)) return;
   appShell.dataset.route = 'home';
   viewRoot.innerHTML = homeScreenMarkup();
@@ -262,7 +270,7 @@ async function showDetail(film, sourceElement) {
     const viewings = allViewings.filter(viewing => viewing.filmId === film.id);
     let refreshHistory = false;
     detailHandle = await openFilmDetail({
-      film, viewings, sourceElement, root: overlayRoot,
+      film, viewings, sourceElement, root: overlayRoot, screenshotStore: store,
       onClose: () => {
         detailHandle = null;
         if (refreshHistory && route === 'history') showHistory(film.id);
@@ -366,7 +374,7 @@ function registerServiceWorker() {
       location.reload();
     });
   }
-  navigator.serviceWorker.register('./sw.js?v=20261230-146', { scope: './' })
+  navigator.serviceWorker.register('./sw.js?v=20261230-151', { scope: './' })
     .then(registration => registration.update())
     .catch(() => {});
 }

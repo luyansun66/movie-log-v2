@@ -1,11 +1,13 @@
-import { normalizeFilm, normalizeViewing } from './model.js?v=20261230-146';
+import { normalizeFilm, normalizeViewing } from './model.js?v=20261230-151';
+
+import { normalizeStill, validateStillCollection } from './film-stills-model.js?v=20261230-151';
 
 export const MODERN_DB_NAME = 'mujian-modern-archive-v1';
 export const MODERN_FALLBACK_KEY = 'mujian-modern-archive-fallback-v1';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const BACKUP_FORMAT = 'mujian-modern-archive';
 
-function emptyArchive() { return { films: [], viewings: [], settings: {} }; }
+function emptyArchive() { return { films: [], viewings: [], screenshots: [], settings: {} }; }
 
 function requestResult(request) {
   return new Promise((resolve, reject) => {
@@ -49,12 +51,27 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
           const viewings = db.createObjectStore('viewings', { keyPath: 'id' });
           viewings.createIndex('filmId', 'filmId');
         }
+        if (!db.objectStoreNames.contains('screenshots')) {
+          db.createObjectStore('screenshots', { keyPath: 'id' }).createIndex('filmId', 'filmId');
+        }
         if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings', { keyPath: 'key' });
       };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        request.result.onversionchange = () => request.result.close();
+        resolve(request.result);
+      };
       request.onerror = () => reject(request.error || new Error('无法打开电影档案数据库'));
-      request.onblocked = () => reject(new Error('电影档案数据库正在等待其他页面关闭'));
-    }).catch(() => { useFallback = true; return null; });
+      request.onblocked = () => {
+        const error = new Error('请关闭其他幕间页面后刷新，以完成图片存储升级');
+        error.name = 'BlockedError';
+        request.onsuccess = () => request.result.close();
+        reject(error);
+      };
+    }).catch(error => {
+      if (error.name === 'BlockedError' || error.name === 'VersionError') { databasePromise = null; throw error; }
+      useFallback = true;
+      return null;
+    });
     return databasePromise;
   }
 
@@ -181,7 +198,60 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
     return films;
   }
 
+  function removeFilmStills(store, filmId) {
+    const request = store.index('filmId').openCursor(filmId);
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor) { cursor.delete(); cursor.continue(); }
+    };
+  }
+
   return {
+    async listScreenshots(filmId) {
+      const db = await database();
+      if (!db) return readFallback().screenshots.filter(item => item.filmId === filmId).sort((a,b) => a.sortOrder - b.sortOrder);
+      const tx = db.transaction('screenshots', 'readonly');
+      const done = transactionDone(tx);
+      const items = await requestResult(tx.objectStore('screenshots').index('filmId').getAll(filmId));
+      await done;
+      return items.sort((a,b) => a.sortOrder - b.sortOrder);
+    },
+    async saveScreenshots(filmId, input) {
+      if (!Array.isArray(input)) throw new Error('截图列表无效');
+      const items = input.map((item, index) => normalizeStill({ ...item, sortOrder: index }));
+      validateStillCollection(items);
+      if (items.some(item => item.filmId !== filmId)) throw new Error('截图必须属于当前影片');
+      const db = await database();
+      if (!db) {
+        const data = readFallback();
+        if (!data.films.some(item => item.id === filmId)) throw new Error('找不到对应电影');
+        const others = data.screenshots.filter(item => item.filmId !== filmId);
+        validateStillCollection([...others, ...items]);
+        writeFallback({ ...data, screenshots: [...others, ...items] });
+        return items;
+      }
+      const tx = db.transaction(['films', 'screenshots'], 'readwrite');
+      const done = transactionDone(tx);
+      try {
+        const shots = tx.objectStore('screenshots');
+        const [film, existing] = await Promise.all([
+          requestResult(tx.objectStore('films').get(filmId)),
+          requestResult(shots.index('filmId').getAll(filmId))
+        ]);
+        if (!film) throw new Error('找不到对应电影');
+        const collisions = await Promise.all(items.map(item => requestResult(shots.get(item.id))));
+        if (collisions.some(item => item && item.filmId !== filmId)) throw new Error('截图编号已被其他影片使用');
+        validateStillCollection(items);
+        for (const item of existing) if (item.filmId === filmId) shots.delete(item.id);
+        for (const item of items) shots.put(item);
+        await done;
+        return items;
+      } catch (error) {
+        try { tx.abort(); } catch { /* Already completed. */ }
+        await done.catch(() => {});
+        throw error;
+      }
+    },
     async listFilms() { return migrateFilmNumbers(); },
     async listViewings() { return list('viewings'); },
     async saveFilm(input) { return saveNumberedFilm(normalizeFilm(input)); },
@@ -219,12 +289,15 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
         data.viewings = data.viewings.filter(item => item.id !== viewingId);
         const filmDeleted = !data.viewings.some(item => item.filmId === viewing.filmId)
           && data.films.some(film => film.id === viewing.filmId);
-        if (filmDeleted) data.films = data.films.filter(film => film.id !== viewing.filmId);
+        if (filmDeleted) {
+          data.films = data.films.filter(film => film.id !== viewing.filmId);
+          data.screenshots = data.screenshots.filter(item => item.filmId !== viewing.filmId);
+        }
         writeFallback(data);
         return { filmDeleted, filmId: viewing.filmId };
       }
       // Delete the viewing and check its remaining siblings in one transaction.
-      const tx = db.transaction(['films', 'viewings'], 'readwrite');
+      const tx = db.transaction(['films', 'viewings', 'screenshots'], 'readwrite');
       const done = transactionDone(tx);
       try {
         const viewings = tx.objectStore('viewings');
@@ -241,6 +314,7 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
           const film = await requestResult(films.get(viewing.filmId));
           if (film) {
             films.delete(viewing.filmId);
+            removeFilmStills(tx.objectStore('screenshots'), viewing.filmId);
             filmDeleted = true;
           }
         }
@@ -260,11 +334,12 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
         const orphaned = data.films.filter(film => !viewedFilmIds.has(film.id));
         if (orphaned.length) {
           data.films = data.films.filter(film => viewedFilmIds.has(film.id));
+          data.screenshots = data.screenshots.filter(item => viewedFilmIds.has(item.filmId));
           writeFallback(data);
         }
         return orphaned.map(({ id, title }) => ({ id, title }));
       }
-      const tx = db.transaction(['films', 'viewings'], 'readwrite');
+      const tx = db.transaction(['films', 'viewings', 'screenshots'], 'readwrite');
       const done = transactionDone(tx);
       try {
         const films = tx.objectStore('films');
@@ -275,7 +350,7 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
         ]);
         const viewedFilmIds = new Set(allViewings.map(viewing => viewing.filmId));
         const orphaned = allFilms.filter(film => !viewedFilmIds.has(film.id));
-        for (const film of orphaned) films.delete(film.id);
+        for (const film of orphaned) { films.delete(film.id); removeFilmStills(tx.objectStore('screenshots'), film.id); }
         await done;
         return orphaned.map(({ id, title }) => ({ id, title }));
       } catch (error) {
@@ -289,15 +364,17 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
       if (!db) {
         const data = readFallback();
         data.films = data.films.filter(film => film.id !== filmId);
+        data.screenshots = data.screenshots.filter(item => item.filmId !== filmId);
         data.viewings = data.viewings.filter(viewing => viewing.filmId !== filmId);
         writeFallback(data);
         return;
       }
-      const tx = db.transaction(['films', 'viewings'], 'readwrite');
+      const tx = db.transaction(['films', 'viewings', 'screenshots'], 'readwrite');
       const done = transactionDone(tx);
       const films = tx.objectStore('films');
       const viewings = tx.objectStore('viewings');
       films.delete(filmId);
+      removeFilmStills(tx.objectStore('screenshots'), filmId);
       const request = viewings.getAll();
       request.onsuccess = () => request.result.filter(viewing => viewing.filmId === filmId).forEach(viewing => viewings.delete(viewing.id));
       await done;
@@ -330,21 +407,20 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
     },
     async setSetting(key, value) { return put('settings', { key, value }); },
     async exportBackup() {
-      const [films, viewings] = await Promise.all([this.listFilms(), this.listViewings()]);
+      await this.listFilms();
       const db = await database();
-      let settings;
-      if (!db) settings = readFallback().settings;
-      else {
-        const tx = db.transaction('settings', 'readonly');
-        const done = transactionDone(tx);
-        const values = await requestResult(tx.objectStore('settings').getAll());
-        await done;
-        settings = Object.fromEntries(values.map(({ key, value }) => [key, value]));
-      }
-      return { format: BACKUP_FORMAT, version: 1, exportedAt: new Date().toISOString(), films, viewings, settings };
+      if (!db) return { format: BACKUP_FORMAT, version: 2, exportedAt: new Date().toISOString(), ...readFallback() };
+      const tx = db.transaction(['films', 'viewings', 'screenshots', 'settings'], 'readonly');
+      const done = transactionDone(tx);
+      const [films, viewings, screenshots, values] = await Promise.all(
+        ['films', 'viewings', 'screenshots', 'settings'].map(name => requestResult(tx.objectStore(name).getAll()))
+      );
+      await done;
+      const settings = Object.fromEntries(values.map(({ key, value }) => [key, value]));
+      return { format: BACKUP_FORMAT, version: 2, exportedAt: new Date().toISOString(), films, viewings, screenshots, settings };
     },
     async importBackup(payload, { mode = 'merge' } = {}) {
-      if (!payload || payload.format !== BACKUP_FORMAT || payload.version !== 1 || !Array.isArray(payload.films) || !Array.isArray(payload.viewings) || !payload.settings || typeof payload.settings !== 'object') {
+      if (!payload || payload.format !== BACKUP_FORMAT || ![1, 2].includes(payload.version) || !Array.isArray(payload.films) || !Array.isArray(payload.viewings) || !payload.settings || typeof payload.settings !== 'object') {
         throw new Error('备份格式不受支持');
       }
       if (mode !== 'merge' && mode !== 'replace') throw new Error('导入方式无效');
@@ -352,6 +428,10 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
       const viewings = payload.viewings.map(viewing => normalizeViewing(viewing));
       const filmIds = new Set(films.map(film => film.id));
       if (viewings.some(viewing => !filmIds.has(viewing.filmId))) throw new Error('备份中存在无对应电影的观影记录');
+      if (payload.version === 2 && !Array.isArray(payload.screenshots)) throw new Error('备份缺少影片截图');
+      const screenshots = payload.version === 2 ? payload.screenshots.map(normalizeStill) : [];
+      validateStillCollection(screenshots);
+      if (screenshots.some(item => !filmIds.has(item.filmId))) throw new Error('截图没有对应影片');
       const settings = { ...payload.settings };
       const db = await database();
       if (!db) {
@@ -359,12 +439,15 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
         const byId = new Map(data.viewings.map(viewing => [viewing.id, viewing]));
         for (const viewing of viewings) byId.set(viewing.id, viewing);
         data.films = mergeFilms(data.films, films, data.settings.archiveNumberCounter, settings);
-        writeFallback({ films: data.films, viewings: [...byId.values()], settings: { ...data.settings, ...settings } });
+        const shotIds = new Map(data.screenshots.map(item => [item.id, item]));
+        for (const item of screenshots) shotIds.set(item.id, item);
+        validateStillCollection([...shotIds.values()]);
+        writeFallback({ films: data.films, viewings: [...byId.values()], screenshots: [...shotIds.values()], settings: { ...data.settings, ...settings } });
         return;
       }
 
-      // Keep all three stores in one transaction, including any replacement clears.
-      const names = ['films', 'viewings', 'settings'];
+      // Keep archive rows and images in one transaction, including replacement clears.
+      const names = ['films', 'viewings', 'settings', 'screenshots'];
       const tx = db.transaction(names, 'readwrite');
       const done = transactionDone(tx);
       try {
@@ -377,6 +460,12 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
         for (const film of existing) if (!film.archiveNumber) filmIds.add(film.id);
         const merged = mergeFilms(existing, films, counter?.value, settings);
         for (const film of merged) if (filmIds.has(film.id)) filmStore.put(film);
+        const shots = tx.objectStore('screenshots');
+        const existingShots = await requestResult(shots.getAll());
+        const shotIds = new Map(existingShots.map(item => [item.id, item]));
+        for (const item of screenshots) shotIds.set(item.id, item);
+        validateStillCollection([...shotIds.values()]);
+        for (const item of screenshots) shots.put(item);
         for (const viewing of viewings) tx.objectStore('viewings').put(viewing);
         for (const [key, value] of Object.entries(settings)) settingsStore.put({ key, value });
       } catch (error) {

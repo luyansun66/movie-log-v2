@@ -24,7 +24,7 @@
 .viewing-meta time { flex: 0 0 auto; }
 .viewing-meta__dot { flex: 0 0 auto; width: 2px; height: 2px; border-radius: 50%; background: #adb0b6; }
 .viewing-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.history-scrubber { flex: none; width: min(92%, 432px); margin: 0 auto clamp(6px, 7svh - 34px, 48px); user-select: none; -webkit-user-select: none; }
+.history-scrubber { flex: none; width: min(82vw, 100%); margin: 0 auto clamp(6px, 7svh - 34px, 48px); user-select: none; -webkit-user-select: none; }
 .history-arc { cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; border-radius: 16px; }
 .history-arc:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
 .history-arc[aria-disabled] { cursor: default; touch-action: auto; }

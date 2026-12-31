@@ -136,7 +136,7 @@
 .globe-back svg, .globe-reset svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .globe-title { margin: 0; text-align: center; font-size: 1.04rem; font-weight: 680; letter-spacing: -.02em; }
 .globe-topbar__spacer { width: 40px; height: 40px; }
-.globe-content { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.globe-content { display: grid; gap: 12px; }
 .globe-scope-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 12px; }
 .globe-scope { flex: none; }
 .globe-scope .stats-select__control { min-height: 34px; font-size: .8rem; }
@@ -163,11 +163,10 @@
 .globe-country-label__dot { opacity: .72; }
 .globe-country-label__count { color: inherit; font-size: .64rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .globe-country-label.is-active { border-color: rgba(47,123,246,.45); box-shadow: 0 6px 18px rgba(47,123,246,.18), 0 1px 2px rgba(15,23,42,.06); }
-.globe-tilt { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; justify-self: center; width: min(78vw, 100%); margin-top: 8px; color: var(--muted); font-size: .68rem; line-height: 1.4; }
-.globe-tilt__label { grid-area: 1 / 2; color: var(--ink); font-weight: 600; }
-.globe-tilt__end { grid-row: 1; font-size: .66rem; }
-.globe-tilt__end:last-child { justify-self: end; }
-.globe-tilt__slider { grid-column: 1 / -1; width: 100%; min-width: 0; height: 28px; margin: 0; padding: 0; background: transparent; accent-color: #2f7bf6; -webkit-appearance: none; appearance: none; touch-action: none; }
+.globe-tilt { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 0 4px; color: var(--muted); font-size: .68rem; line-height: 1.4; }
+.globe-tilt__label { flex: none; color: var(--ink); font-weight: 600; }
+.globe-tilt__end { flex: none; font-size: .66rem; }
+.globe-tilt__slider { flex: 1; min-width: 0; height: 28px; margin: 0; padding: 0; background: transparent; accent-color: #2f7bf6; -webkit-appearance: none; appearance: none; touch-action: none; }
 .globe-tilt__slider::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: rgba(17,24,39,.14); }
 .globe-tilt__slider::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -8px; border: 2px solid #2f7bf6; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(15,23,42,.2); -webkit-appearance: none; appearance: none; }
 .globe-tilt__slider::-moz-range-track { height: 4px; border-radius: 999px; background: rgba(17,24,39,.14); }

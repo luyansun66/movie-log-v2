@@ -1,4 +1,4 @@
-import { createStillId, stillOutputSize } from './film-stills-model.js?v=20261231-163';
+import { createStillId, stillOutputSize } from './film-stills-model.js?v=20261231-164';
 
 function encode(image, longest, quality) {
   const canvas = document.createElement('canvas');

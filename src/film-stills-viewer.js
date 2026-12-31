@@ -1,4 +1,4 @@
-import { icon } from './dom.js?v=20261231-163';
+import { icon } from './dom.js?v=20261231-164';
 
 export function openStillViewer(parent, items, initialIndex, trigger) {
   const dialog = document.createElement('dialog');

@@ -75,9 +75,14 @@ try {
       assert.equal(typography.gap, '6px');
       const dot = await card.locator('.viewing-meta__dot').evaluate(element => { const style = getComputedStyle(element); return [style.width, style.height, style.backgroundColor, style.opacity]; });
       assert.deepEqual(dot, ['2px', '2px', 'rgb(173, 176, 182)', '1']);
-      for (const width of [320, 393, 430, 768]) {
+      for (const width of [320, 375, 393, 430, 768]) {
         await page.setViewportSize({ width, height: 852 });
         await centered(3);
+        const bar = await slider.boundingBox();
+        const ticks = await slider.locator('.history-ticks').boundingBox();
+        assert.ok(Math.abs(bar.x + bar.width / 2 - width / 2) < 1, 'centered history scrubber at ' + width);
+        assert.ok(bar.width <= width * .82 + .5 && ticks.width >= width * .76 - .5,
+          'history scrubber at ' + width + 'px: ' + ticks.width + 'px ticks, ' + bar.width + 'px control');
         const layout = await card.evaluate(element => {
           const style = selector => getComputedStyle(element.querySelector(selector));
           const title = element.querySelector('.viewing-title');

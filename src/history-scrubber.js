@@ -4,6 +4,8 @@ const halfAngle = Math.asin(160 / radius);
 const rotation = fraction => 'rotate(' + ((2 * fraction - 1) * halfAngle * 180 / Math.PI) + ' 180 ' + (40 + radius) + ')';
 const clamp = value => Math.min(1, Math.max(0, value));
 const divisions = 90;
+// Include the needle's full travel and its enlarged handle at both ends.
+const arcWidth = 352;
 
 export function mountHistoryScrubber(root, history, { stop, seek, settle }) {
   const last = history.length - 1;
@@ -11,7 +13,7 @@ export function mountHistoryScrubber(root, history, { stop, seek, settle }) {
     '<line x1="180" y1="40" x2="180" transform="' + rotation(i / divisions) + '"/>'
   ).join('');
   root.innerHTML = '<div class="history-arc" role="slider" aria-label="观影进度" aria-valuemin="1" aria-valuemax="' + history.length + '" tabindex="0">' +
-    '<svg aria-hidden="true" viewBox="0 0 360 76" fill="none" stroke-linecap="round">' +
+    '<svg aria-hidden="true" viewBox="4 0 ' + arcWidth + ' 76" fill="none" stroke-linecap="round">' +
     '<g class="history-ticks">' + marks + '</g>' +
     '<g class="history-needle"><path d="M180 40V8"/><circle cx="180" cy="8" r="2.7"/></g></svg></div>' +
     '<div class="history-position" aria-hidden="true"><strong></strong> / ' + history.length + '</div>';
@@ -48,7 +50,7 @@ export function mountHistoryScrubber(root, history, { stop, seek, settle }) {
 
   // Invert the arc's x coordinate. Vertical finger drift must not change the selection.
   const at = x => (Math.asin(Math.max(-160, Math.min(160, x)) / radius) / halfAngle + 1) / 2;
-  const localX = event => (event.clientX - drag.rect.left) * 360 / drag.rect.width - 180;
+  const localX = event => ((event.clientX - drag.rect.left) / drag.rect.width - .5) * arcWidth;
   // Keep the grab point stable at first, then let a longer sweep reach either end.
   const dragX = x => x - drag.offset * Math.max(0, 1 - Math.abs(x - drag.origin) / 48);
   arc.addEventListener('pointerdown', event => {

@@ -145,7 +145,16 @@
 .globe-summary__icon svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
 .globe-summary__text { min-width: 0; }
 .globe-summary__count { color: #2f7bf6; font-weight: 650; }
-.globe-stage { position: relative; width: 100%; max-width: 600px; aspect-ratio: 1; margin: 10px auto 20px; touch-action: pan-y; }
+.globe-stage { position: relative; width: 100%; max-width: 600px; aspect-ratio: 1; margin: 10px auto 0; touch-action: pan-y; }
+.globe-label-toggle { display: inline-flex; justify-self: center; align-items: center; gap: 6px; min-height: 44px; margin: 0 0 -10px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: var(--muted); font-size: .7rem; line-height: 1.4; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.globe-label-toggle span { display: flex; align-items: center; width: 26px; height: 16px; padding: 2px; border-radius: 999px; background: #c6cbd3; }
+.globe-label-toggle span::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: white; box-shadow: 0 1px 2px rgba(15,23,42,.12); }
+.globe-label-toggle[aria-checked="true"] span { background: #779bce; }
+.globe-label-toggle[aria-checked="true"] span::before { transform: translateX(10px); }
+@media (prefers-reduced-motion: no-preference) {
+  .globe-label-toggle span { transition: background-color 150ms ease; }
+  .globe-label-toggle span::before { transition: transform 150ms ease; }
+}
 .globe-canvas { display: block; width: 100%; height: 100%; border-radius: 50%; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .globe-country-labels { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
 .globe-country-label { position: absolute; top: 0; left: 0; display: inline-flex; align-items: baseline; gap: 4px; padding: 4px 9px 5px; border: 1px solid rgba(255,255,255,.62); border-radius: 999px; background: rgba(255,255,255,.24); color: #4a505c; -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%); box-shadow: 0 4px 16px rgba(15,23,42,.14), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -1px 0 rgba(255,255,255,.18); font-size: .69rem; line-height: 1.25; white-space: nowrap; pointer-events: auto; cursor: pointer; touch-action: manipulation; will-change: transform; }
@@ -154,8 +163,7 @@
 .globe-country-label__dot { opacity: .72; }
 .globe-country-label__count { color: inherit; font-size: .64rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .globe-country-label.is-active { border-color: rgba(47,123,246,.45); box-shadow: 0 6px 18px rgba(47,123,246,.18), 0 1px 2px rgba(15,23,42,.06); }
-.globe-hint { margin: -2px 0 0; color: var(--muted); font-size: .7rem; line-height: 1.5; text-align: center; }
-.globe-tilt { display: flex; align-items: center; gap: 8px; padding: 0 4px; color: var(--muted); font-size: .68rem; line-height: 1.4; }
+.globe-tilt { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 0 4px; color: var(--muted); font-size: .68rem; line-height: 1.4; }
 .globe-tilt__label { flex: none; color: var(--ink); font-weight: 600; }
 .globe-tilt__end { flex: none; font-size: .66rem; }
 .globe-tilt__slider { flex: 1; min-width: 0; height: 28px; margin: 0; padding: 0; background: transparent; accent-color: #2f7bf6; -webkit-appearance: none; appearance: none; touch-action: none; }
@@ -195,6 +203,7 @@
 .globe-countries { margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--hairline); }
 .globe-countries h2 { margin: 0 0 8px; font-size: .9rem; font-weight: 680; }
 .globe-countries__rows { display: grid; gap: 4px; }
+.globe-country[hidden] { display: none; }
 .globe-country { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; padding: 7px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .globe-country:active { background: rgba(47,123,246,.08); }
 .globe-country__name { font-size: .82rem; font-weight: 600; }
@@ -242,6 +251,9 @@
   .globe-overlay { animation: none; }
 }
 @media (prefers-contrast: more) {
+  .globe-label-toggle { color: var(--ink); }
+  .globe-label-toggle span { outline: 1px solid var(--ink); }
+  .globe-label-toggle[aria-checked="true"] span { background: #2259a7; }
   .globe-back, .globe-reset { border: 1px solid var(--ink); background: #fff; }
   .globe-country-label { border-color: var(--ink); }
   .globe-summary { border-color: var(--ink); background: #fff; color: var(--ink); }

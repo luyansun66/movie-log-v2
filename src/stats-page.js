@@ -1,9 +1,10 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261231-158';
-import { formatCalendarDate } from './release-date.js?v=20261231-158';
-import { localDateString } from './model.js?v=20261231-158';
-import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261231-158';
-import { openGlobeExplorer } from './globe-explorer.js?v=20261231-158';
-import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261231-158';
+import { JOURNEY_COUNTRY_PREVIEW_COUNT, countryToggleMarkup, toggleCountryRows } from './journey-countries.js?v=20261231-162';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261231-162';
+import { formatCalendarDate } from './release-date.js?v=20261231-162';
+import { localDateString } from './model.js?v=20261231-162';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261231-162';
+import { openGlobeExplorer } from './globe-explorer.js?v=20261231-162';
+import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261231-162';
 import {
   availableYears,
   buildMonthGrid,
@@ -12,14 +13,14 @@ import {
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261231-158';
+} from './statistics.js?v=20261231-162';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
 
-export const JOURNEY_COUNTRY_PREVIEW_COUNT = 5;
+export { JOURNEY_COUNTRY_PREVIEW_COUNT };
 
 export function journeyCountryRowsMarkup(groups, { expanded = false } = {}) {
   const collapsible = groups.length > JOURNEY_COUNTRY_PREVIEW_COUNT;
@@ -38,12 +39,7 @@ export function journeyCountryRowsMarkup(groups, { expanded = false } = {}) {
     '</div>';
   }).join('');
   if (!rows) return '';
-  const toggle = collapsible
-    ? '<button class="stats-journey__toggle" type="button" data-stats-journey-toggle aria-expanded="' + (expanded ? 'true' : 'false') + '" aria-controls="stats-journey-countries">' +
-        '<span data-stats-journey-toggle-label>' + (expanded ? '收起国家列表' : '展开全部 ' + groups.length + ' 个国家') + '</span>' +
-        '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>' +
-      '</button>'
-    : '';
+  const toggle = countryToggleMarkup('stats-journey-countries', groups.length, expanded);
   return '<div class="stats-journey__rows" id="stats-journey-countries" role="list">' + rows + '</div>' + toggle;
 }
 
@@ -600,16 +596,7 @@ export function openStatsPagePanel({
     }
     const journeyToggle = event.target.closest('[data-stats-journey-toggle]');
     if (journeyToggle) {
-      state.journeyExpanded = !state.journeyExpanded;
-      const rows = [...content.querySelectorAll('#stats-journey-countries .stats-journey__row')];
-      rows.forEach((row, index) => {
-        row.hidden = !state.journeyExpanded && index >= JOURNEY_COUNTRY_PREVIEW_COUNT;
-      });
-      journeyToggle.setAttribute('aria-expanded', String(state.journeyExpanded));
-      const label = journeyToggle.querySelector('[data-stats-journey-toggle-label]');
-      if (label) {
-        label.textContent = state.journeyExpanded ? '收起国家列表' : '展开全部 ' + rows.length + ' 个国家';
-      }
+      state.journeyExpanded = toggleCountryRows(journeyToggle);
       return;
     }
     const globeButton = event.target.closest('[data-stats-globe-open]');

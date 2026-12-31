@@ -1,14 +1,16 @@
-import { escapeHTML, filmPoster } from './dom.js?v=20261231-158';
-import { releaseYear } from './statistics.js?v=20261231-158';
-import { filmstripArtworkMarkup, filmstripPosterStyle } from './filmstrip-artwork.js?v=20261231-158';
+import { JOURNEY_COUNTRY_PREVIEW_COUNT, countryToggleMarkup, toggleCountryRows } from './journey-countries.js?v=20261231-162';
+import { escapeHTML, filmPoster } from './dom.js?v=20261231-162';
+import { releaseYear } from './statistics.js?v=20261231-162';
+import { filmstripArtworkMarkup, filmstripPosterStyle } from './filmstrip-artwork.js?v=20261231-162';
 import {
   createGlobeRenderer,
   globeInitialRotation,
   globeRegionRotation,
   clampGlobeZoom,
   clampGlobeTilt
-} from './globe-engine.js?v=20261231-158';
+} from './globe-engine.js?v=20261231-162';
 
+const LABELS_KEY = 'mujian-globe-country-labels';
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
 const RESET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5"/></svg>';
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
@@ -28,12 +30,15 @@ function countryNames(film) {
 }
 
 function countryRowsMarkup(groups) {
-  return groups.map(group =>
-    '<button class="globe-country" type="button" data-globe-country="' + escapeHTML(group.region) + '">' +
+  const rows = groups.map((group, index) =>
+    '<button class="globe-country" type="button" data-globe-country="' + escapeHTML(group.region) + '"' +
+      (index >= JOURNEY_COUNTRY_PREVIEW_COUNT ? ' hidden' : '') + '>' +
       '<span class="globe-country__name">' + escapeHTML(group.label) + '</span>' +
       '<span class="globe-country__count">' + group.filmCount + ' 部 · ' + group.viewingCount + ' 场</span>' +
     '</button>'
   ).join('');
+  return '<div class="globe-countries__rows" id="globe-country-rows" role="list">' + rows + '</div>' +
+    countryToggleMarkup('globe-country-rows', groups.length);
 }
 
 export function openGlobeExplorer({
@@ -82,8 +87,10 @@ export function openGlobeExplorer({
           '<canvas class="globe-canvas" data-globe-canvas tabindex="0" role="img" aria-label="世界球体地图。左右拖动旋转，双指或滚轮缩放；也可用方向键旋转和倾斜，加减号缩放，Home 重置视角；倾斜角度可用下方滑杆调整。"></canvas>' +
           '<div class="globe-country-labels" data-globe-country-labels aria-hidden="true"></div>' +
         '</div>' +
+        '<button type="button" class="globe-label-toggle" role="switch" aria-checked="true" data-globe-label-toggle>' +
+          '国家标签<span aria-hidden="true"></span>' +
+        '</button>' +
         '<p class="globe-summary" id="globe-summary" data-globe-summary>' + summaryMarkup(currentSummary) + '</p>' +
-        '<p class="globe-hint">左右拖动旋转 · 双指或滚轮缩放</p>' +
         '<label class="globe-tilt" data-globe-tilt>' +
           '<span class="globe-tilt__label">视角倾斜</span>' +
           '<span class="globe-tilt__end">下俯</span>' +
@@ -92,7 +99,7 @@ export function openGlobeExplorer({
         '</label>' +
         '<section class="globe-countries" aria-labelledby="globe-countries-title">' +
           '<h2 id="globe-countries-title">电影来自的国家 / 地区</h2>' +
-          '<div class="globe-countries__rows" data-globe-country-rows role="list">' + countryRowsMarkup(currentGroups) + '</div>' +
+          '<div data-globe-country-rows>' + countryRowsMarkup(currentGroups) + '</div>' +
           '<p class="globe-empty" data-globe-empty' + (currentGroups.length ? ' hidden' : '') + '>这个范围还没有可标记的国家 / 地区。</p>' +
         '</section>' +
         '<p class="globe-note" data-globe-unmapped' + (currentUnmappedCount ? '' : ' hidden') + '>' +
@@ -106,6 +113,11 @@ export function openGlobeExplorer({
   const canvas = overlay.querySelector('[data-globe-canvas]');
   const stage = overlay.querySelector('[data-globe-stage]');
   const labelsLayer = overlay.querySelector('[data-globe-country-labels]');
+  const labelsToggle = overlay.querySelector('[data-globe-label-toggle]');
+  try {
+    labelsLayer.hidden = localStorage.getItem(LABELS_KEY) === 'false';
+  } catch { /* Storage may be unavailable in private browsing. */ }
+  labelsToggle.setAttribute('aria-checked', String(!labelsLayer.hidden));
   const summaryEl = overlay.querySelector('[data-globe-summary]');
   const yearSelect = overlay.querySelector('[data-globe-year]');
   const tiltSlider = overlay.querySelector('[data-globe-tilt-slider]');
@@ -152,6 +164,7 @@ export function openGlobeExplorer({
   );
 
   const rebuildCountryLabels = () => {
+    if (labelsLayer.hidden) return;
     labelsLayer.innerHTML = currentGroups.map(group =>
       '<span class="globe-country-label" data-globe-label-region="' + escapeHTML(group.region) + '">' +
         '<span class="globe-country-label__name">' + escapeHTML(group.label) + '</span>' +
@@ -169,6 +182,9 @@ export function openGlobeExplorer({
   };
 
   const updateCountryLabels = () => {
+    const tiltValue = Math.round(-renderer.getRotation()[1]);
+    if (Number(tiltSlider.value) !== tiltValue) tiltSlider.value = String(tiltValue);
+    if (labelsLayer.hidden) return;
     const markers = renderer.getMarkers().slice();
     const active = hoveredRegion || activeRegion;
     const stageWidth = stage.clientWidth;
@@ -215,8 +231,6 @@ export function openGlobeExplorer({
     for (const [region, element] of labelElements) {
       if (!used.has(region)) element.hidden = true;
     }
-    const tiltValue = Math.round(-renderer.getRotation()[1]);
-    if (Number(tiltSlider.value) !== tiltValue) tiltSlider.value = String(tiltValue);
   };
 
   const fitFilmstripMeta = (dialog, groupFilms) => {
@@ -699,6 +713,20 @@ export function openGlobeExplorer({
   };
 
   const onOverlayClick = event => {
+    const countryToggle = event.target.closest('[data-stats-journey-toggle]');
+    if (countryToggle) {
+      toggleCountryRows(countryToggle);
+      return;
+    }
+    if (labelsToggle.contains(event.target)) {
+      labelsLayer.hidden = !labelsLayer.hidden;
+      const checked = String(!labelsLayer.hidden);
+      labelsToggle.setAttribute('aria-checked', checked);
+      try { localStorage.setItem(LABELS_KEY, checked); } catch { /* Keep the current view usable. */ }
+      rebuildCountryLabels();
+      updateCountryLabels();
+      return;
+    }
     if (event.target.closest('[data-globe-close]')) {
       close();
       return;

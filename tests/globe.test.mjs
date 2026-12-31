@@ -110,7 +110,8 @@ test('the screen journey uses the bundled globe instead of the flat world map', 
   assert.match(explorer, /onTiltInput/);
   assert.match(statsCss, /is-globe-gesturing/);
   assert.match(statsCss, /backdrop-filter:\s*blur\(/);
-  assert.match(statsCss, /\.globe-stage \{[^}]*margin:\s*10px auto 20px/);
+  assert.ok(explorer.indexOf('data-globe-stage') < explorer.indexOf('data-globe-label-toggle'));
+  assert.ok(explorer.indexOf('data-globe-label-toggle') < explorer.indexOf('data-globe-summary'));
   assert.match(statsCss, /\.globe-tilt__slider/);
   assert.match(statsCss, /\.globe-scope-row \{[^}]*justify-content:\s*flex-end/);
   assert.match(engine, /mesh\(/);

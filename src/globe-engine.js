@@ -7,8 +7,8 @@ import {
   mesh,
   WORLD_TOPOLOGY,
   NUMERIC_TO_ALPHA2
-} from './globe-deps.js?v=20261231-158';
-import { FALLBACK_COUNTRY_CENTROIDS } from './globe-fallback-centroids.js?v=20261231-158';
+} from './globe-deps.js?v=20261231-162';
+import { FALLBACK_COUNTRY_CENTROIDS } from './globe-fallback-centroids.js?v=20261231-162';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;
@@ -38,7 +38,7 @@ const GLOBE_PALETTE = HIGH_CONTRAST ? {
   border: 'rgba(255,255,255,.82)',
   borderWidth: 0.65,
   visited: ['rgba(47,123,246,.34)', 'rgba(47,123,246,.52)', 'rgba(47,123,246,.74)'],
-  highlight: 'rgba(15,23,42,.6)',
+  highlight: '#e7f5ff',
   glow: 'rgba(47,123,246,.5)',
   glowMid: 'rgba(47,123,246,.22)',
   glowActive: 'rgba(47,123,246,.7)',
@@ -262,7 +262,7 @@ export function createGlobeRenderer(canvas, {
     }
 
     markers = [];
-    const baseMarkerRadius = Math.max(3.5, Math.min(5.6, Math.min(cssWidth, cssHeight) * 0.014));
+    const baseMarkerRadius = Math.max(2.5, Math.min(4, Math.min(cssWidth, cssHeight) * 0.01));
     for (const group of currentGroups) {
       const position = markerPositions.get(group.region);
       if (!position || !isVisible(position, currentRotation)) continue;
@@ -274,7 +274,7 @@ export function createGlobeRenderer(canvas, {
       const headX = point[0];
       const headY = point[1] - pinHeight + markerRadius;
       const topY = point[1] - pinHeight;
-      const glowRadius = markerRadius * (selected ? 4.8 : 4.1);
+      const glowRadius = markerRadius * (selected ? 3.4 : 2.9);
       const glow = ctx.createRadialGradient(headX, headY, 0, headX, headY, glowRadius);
       glow.addColorStop(0, selected ? GLOBE_PALETTE.glowActive : GLOBE_PALETTE.glow);
       glow.addColorStop(0.36, selected ? GLOBE_PALETTE.glowActiveMid : GLOBE_PALETTE.glowMid);
@@ -297,7 +297,7 @@ export function createGlobeRenderer(canvas, {
       ctx.fillStyle = pinGradient;
       ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,.96)';
-      ctx.lineWidth = 1.35;
+      ctx.lineWidth = 1;
       ctx.stroke();
 
       ctx.beginPath();

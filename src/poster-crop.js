@@ -1,4 +1,4 @@
-import { MAX_POSTER_ZOOM, movePosterCrop, normalizeFocalPoint, posterStyle } from './poster.js?v=20261231-158';
+import { MAX_POSTER_ZOOM, movePosterCrop, normalizeFocalPoint, posterStyle } from './poster.js?v=20261231-162';
 
 const center = { x: .5, y: .5 };
 

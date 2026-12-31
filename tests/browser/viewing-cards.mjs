@@ -22,12 +22,47 @@ try {
         for (const [index, title, place] of [[0, '一部名字很长很长用来检查单行省略的电影', '一处名字很长很长用来检查地点省略的电影院'], [1, '没有地点的电影', ''], [2, '短片名', '资料馆']]) {
           const canvas = document.createElement('canvas'); canvas.width = 200; canvas.height = 300;
           const context = canvas.getContext('2d'); context.fillStyle = ['#315c68', '#704c38', '#5b6359'][index]; context.fillRect(0, 0, 200, 300);
-          await store.saveFilmAndFirstViewing({ id: 'film-' + index, title, posterDataUrl: canvas.toDataURL() }, { id: 'viewing-' + index, filmId: 'film-' + index, watchedOn: '2026-12-19', createdAt: '2026-12-' + (20 + index) + 'T12:00:00Z', place });
+          await store.saveFilmAndFirstViewing({ id: 'film-' + index, title, posterDataUrl: canvas.toDataURL() }, { id: 'viewing-' + index, filmId: 'film-' + index, watchedOn: ['2026-12-19','2026-12-20','2026-12-21'][index], createdAt: '2026-12-' + (23 - index) + 'T12:00:00Z', place });
         }
       });
       await page.reload();
       await page.locator('[data-route="history"]').tap();
       await page.waitForSelector('.viewing-card.is-current');
+      const slider = page.getByRole('slider', { name: '观影进度' });
+      const current = page.locator('.viewing-card.is-current');
+      assert.equal(await current.getAttribute('data-film-id'), 'film-2', 'default is latest by viewing date, even after backfill');
+      const centered = async n => {
+        await page.waitForFunction(n => {
+          const track = document.querySelector('.viewing-track');
+          const rect = document.querySelector('.viewing-card.is-current')?.getBoundingClientRect();
+          return track && rect && Math.abs(rect.left + rect.width / 2 - innerWidth / 2) < 1.5 &&
+            document.querySelector('.history-position').textContent === n + ' / 3' && getComputedStyle(track).scrollSnapType !== 'none';
+        }, n);
+        assert.equal(await slider.getAttribute('aria-valuenow'), String(n));
+      };
+      await centered(3);
+      const arc = await slider.boundingBox();
+      await page.touchscreen.tap(arc.x + 12, arc.y + arc.height * .8);
+      await centered(1);
+      await slider.press('ArrowLeft');
+      await centered(1);
+      await page.locator('button[data-route="history"]').tap();
+      await centered(3);
+      await page.mouse.move(arc.x + arc.width - 14, arc.y + arc.height * .8);
+      await page.mouse.down();
+      await page.mouse.move(arc.x + arc.width / 2, arc.y + arc.height / 2, { steps: 6 });
+      await page.waitForTimeout(140);
+      assert.equal(await slider.getAttribute('aria-valuenow'), '2');
+      await page.mouse.up();
+      await centered(2);
+      await page.locator('[data-history-stats]').tap();
+      await page.locator('[data-stats-close]').tap();
+      await page.waitForSelector('[data-stats-close]', { state: 'hidden' });
+      await centered(2);
+      await page.locator('button[data-route="home"]').tap();
+      await page.waitForSelector('.home-screen');
+      await page.locator('button[data-route="history"]').tap();
+      await centered(3);
       const card = page.locator('.viewing-card[data-film-id="film-0"]');
       const typography = await card.evaluate(element => {
         const properties = ['fontSize', 'fontWeight', 'color', 'lineHeight', 'letterSpacing', 'textAlign'];
@@ -42,6 +77,7 @@ try {
       assert.deepEqual(dot, ['2px', '2px', 'rgb(173, 176, 182)', '1']);
       for (const width of [320, 393, 430, 768]) {
         await page.setViewportSize({ width, height: 852 });
+        await centered(3);
         const layout = await card.evaluate(element => {
           const style = selector => getComputedStyle(element.querySelector(selector));
           const title = element.querySelector('.viewing-title');
@@ -83,18 +119,71 @@ try {
       assert.equal(await noPlace.locator('.viewing-place,.viewing-meta__dot').count(), 0);
       assert.equal(await noPlace.locator('.viewing-meta').evaluate(element => getComputedStyle(element).justifyContent), 'center');
       await page.setViewportSize({ width: 393, height: 852 });
-      await page.locator('.viewing-track').evaluate(element => { element.scrollLeft = 0; });
-      await page.waitForFunction(() => document.querySelector('.viewing-card.is-current')?.dataset.filmId === 'film-0');
+      await centered(3);
+      await slider.press('Home');
+      await centered(1);
       await page.screenshot({ path: join(tmpdir(), 'viewing-typography-' + engine.name() + '.png') });
       await card.focus();
       await page.keyboard.press('ArrowRight');
-      await page.waitForFunction(() => document.querySelector('.viewing-card.is-current')?.dataset.filmId === 'film-1');
-      await page.waitForTimeout(500);
+      await centered(2);
       const target = await noPlace.boundingBox();
       await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
       await page.waitForSelector('.detail-content.is-ready');
+      await page.locator('.detail-close').tap();
+      await page.waitForSelector('.detail-overlay', { state: 'detached' });
+      await centered(2);
+      if (engine === chromium) {
+        const session = await page.context().newCDPSession(page);
+        const touch = (type, x, y) => session.send('Input.dispatchTouchEvent', {
+          type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }]
+        });
+        const y = arc.y + arc.height / 2;
+        await touch('touchStart', 196, y);
+        await touch('touchMove', 115, y);
+        const fraction = await page.locator('.viewing-track').evaluate(track => track.scrollLeft / track.clientWidth);
+        assert.ok(fraction > .2 && fraction < .3, 'the track follows the finger between snap points');
+        await touch('touchMove', 35, y);
+        await touch('touchEnd');
+        await centered(1);
+        await touch('touchStart', 270, 320);
+        for (let i = 1; i <= 12; i++) {
+          await touch('touchMove', 270 - 16 * i, 320);
+          await page.waitForTimeout(30);
+        }
+        await touch('touchEnd');
+        await page.waitForFunction(() => document.querySelector('.history-arc').getAttribute('aria-valuenow') !== '1');
+        await page.waitForTimeout(650);
+        assert.equal(await page.locator('.detail-overlay').count(), 0);
+        assert.equal(await slider.getAttribute('aria-valuenow'), String(Number(await current.getAttribute('data-index')) + 1));
+        await session.detach();
+      }
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const render = n => page.evaluate(async total => {
+        const { renderViewingCards } = await import('./src/viewing-cards.js');
+        const films = Array.from({ length: total }, (_, i) => ({ id: 'id' + i, title: '样片' + i }));
+        const viewings = films.map(({ id }) => ({ id, filmId: id, watchedOn: '2025-01-01' }));
+        window.testView?.destroy();
+        window.testView = renderViewingCards(document.querySelector('#view-root'), films, viewings, null,
+          { onOpen() {}, onStats() {}, onAdd() {}, onSelect() {} });
+      }, n);
+      await render(0);
+      assert.equal(await slider.count(), 0);
+      await render(1);
+      assert.equal(await slider.getAttribute('aria-disabled'), 'true');
+      assert.equal(await page.locator('.history-position').textContent(), '1 / 1');
+      await render(301);
+      assert.equal(await slider.getAttribute('aria-valuenow'), '301');
+      assert.equal(await slider.locator('line').count(), 91);
+      await slider.press('Home');
+      assert.equal(await slider.getAttribute('aria-valuenow'), '1');
+      await slider.press('End');
+      await slider.press('ArrowRight');
+      assert.equal(await slider.getAttribute('aria-valuenow'), '301');
+      await page.touchscreen.tap(arc.x + arc.width / 2, arc.y + arc.height / 2);
+      await page.waitForTimeout(250);
+      assert.ok(Math.abs(Number(await slider.getAttribute('aria-valuenow')) - 151) <= 1);
       assert.deepEqual(errors, []);
-      console.log(engine.name() + ' PASS, typography, unchanged poster/glass, responsive ellipsis, missing place, keyboard navigation and opening detail');
+      console.log(engine.name() + ' PASS, date order, arc navigation, finite bounds, re-entry, detail/stats return, keyboard, card styling, empty/single/301 films');
     } finally {
       await browser.close();
     }

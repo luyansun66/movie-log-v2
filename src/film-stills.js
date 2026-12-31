@@ -1,20 +1,19 @@
-import { escapeHTML, icon } from './dom.js?v=20261230-154';
-import { MAX_STILLS } from './film-stills-model.js?v=20261230-154';
-import { importStill } from './film-stills-images.js?v=20261230-154';
-import { openStillViewer } from './film-stills-viewer.js?v=20261230-154';
-import { attachStillSorting } from './film-stills-sort.js?v=20261230-154';
+import { escapeHTML, icon } from './dom.js?v=20261231-156';
+import { MAX_STILLS } from './film-stills-model.js?v=20261231-156';
+import { importStill } from './film-stills-images.js?v=20261231-156';
+import { openStillViewer } from './film-stills-viewer.js?v=20261231-156';
+import { attachStillSorting } from './film-stills-sort.js?v=20261231-156';
 
 const button = (action, text, attributes = '') => '<button type="button" data-' + action + ' ' + attributes + '>' + text + '</button>';
 
-export function mountFilmStills(container, { store, filmId }) {
+export function mountFilmStills(container, { store, filmId, draft }) {
   let items = [], expanded = false, alive = true, loading = true, busy = false, sorting = false;
   let viewer = null, pending = null, replacementId = null, sortOriginal = null, feedbackTimer;
   const lifetime = new AbortController();
   const options = { signal: lifetime.signal };
-  container.className = 'film-stills detail-film-card';
+  container.classList.add('film-stills', draft ? 'form-card' : 'detail-film-card');
   container.setAttribute('aria-label', '影片画面');
-  container.innerHTML = '<header class="detail-card-masthead stills-heading"><h2>影片画面 <span data-stills-count></span></h2>' +
-    button('stills-add', icon('plus'), 'aria-label="添加影片截图"') + '</header>' +
+  container.innerHTML = (draft?.heading || '<header class="detail-card-masthead"><h2>影片画面</h2></header>') +
     '<div class="stills-grid" role="list" aria-label="影片截图"></div>' +
     button('stills-empty', '＋ 添加喜欢的影片画面', 'hidden') +
     button('stills-expand', '', 'aria-expanded="false" hidden') +
@@ -22,6 +21,10 @@ export function mountFilmStills(container, { store, filmId }) {
     button('stills-retry', '重新读取', 'hidden') +
     '<input data-stills-files type="file" accept="image/jpeg,image/png,image/webp" multiple hidden>' +
     '<input data-stills-replace type="file" accept="image/jpeg,image/png,image/webp" hidden>';
+  const heading = container.firstElementChild;
+  heading.classList.add('stills-heading');
+  heading.querySelector('h2').insertAdjacentHTML('beforeend', ' <span data-stills-count></span>');
+  heading.insertAdjacentHTML('beforeend', button('stills-add', icon('plus'), 'aria-label="添加影片截图"'));
   const grid = container.querySelector('.stills-grid');
   const add = container.querySelector('[data-stills-add]');
   const empty = container.querySelector('[data-stills-empty]');
@@ -30,6 +33,7 @@ export function mountFilmStills(container, { store, filmId }) {
   const retry = container.querySelector('[data-stills-retry]');
   const filesInput = container.querySelector('[data-stills-files]');
   const replacementInput = container.querySelector('[data-stills-replace]');
+  const orderMessage = draft ? '顺序已调整' : '顺序已自动保存';
 
   function setFeedback(message = '', kind = 'progress') {
     if (!alive) return;
@@ -43,6 +47,7 @@ export function mountFilmStills(container, { store, filmId }) {
   function controls() {
     if (!alive) return;
     const locked = loading || busy || sorting;
+    draft?.onBusy(locked);
     container.setAttribute('aria-busy', String(locked));
     add.disabled = empty.disabled = locked || items.length >= MAX_STILLS;
     add.setAttribute('aria-label', items.length >= MAX_STILLS ? '已达 20 张截图上限' : '添加影片截图');
@@ -103,6 +108,12 @@ export function mountFilmStills(container, { store, filmId }) {
     return pending;
   }
   async function commit(next, previous, message) {
+    if (draft) {
+      items = next;
+      draft.onChange(items);
+      draw(); setFeedback(message, 'success');
+      return true;
+    }
     setFeedback('正在保存…');
     try {
       const saved = await store.saveScreenshots(filmId, next);
@@ -119,6 +130,7 @@ export function mountFilmStills(container, { store, filmId }) {
       const next = [...items], errors = [];
       let imported = 0;
       for (let index = 0; index < files.length; index++) {
+        if (!alive) return false;
         const file = files[index];
         setFeedback('正在处理 ' + (index + 1) + ' / ' + files.length + ' 张图片…');
         try {
@@ -132,8 +144,11 @@ export function mountFilmStills(container, { store, filmId }) {
           imported++;
         } catch (error) { errors.push(file.name + ' · ' + (error.message || '图片处理失败')); }
       }
-      if (imported) await commit(next, items, replacing ? '图片已替换并自动保存' : '已添加 ' + imported + ' 张图片');
-      if (errors.length) setFeedback((imported ? '已保存 ' + imported + ' 张，其余未添加。\n' : '') + errors.join('\n'), 'error');
+      if (!alive) return false;
+      const replaced = draft ? '图片已替换' : '图片已替换并自动保存';
+      if (imported) await commit(next, items, replacing ? replaced : '已添加 ' + imported + ' 张图片');
+      const partial = (draft ? '已添加 ' : '已保存 ') + imported + ' 张，其余未添加。\n';
+      if (errors.length) setFeedback((imported ? partial : '') + errors.join('\n'), 'error');
       return imported > 0;
     });
   }
@@ -148,14 +163,14 @@ export function mountFilmStills(container, { store, filmId }) {
   }
   const sorter = attachStillSorting(grid, {
     disabled: () => busy || loading || sorting,
-    onStart() { closeMenus(); sortOriginal = [...items]; sorting = true; controls(); setFeedback('拖动到新的位置，松手自动保存'); },
+    onStart() { closeMenus(); sortOriginal = [...items]; sorting = true; controls(); setFeedback(draft ? '拖动到新的位置' : '拖动到新的位置，松手自动保存'); },
     onMove: reorder,
     onEnd(cancelled) {
       const previous = sortOriginal; sortOriginal = null; sorting = false;
       if (cancelled) { items = previous; draw(); setFeedback(); return; }
       if (items.every((item, index) => item.id === previous[index].id)) { controls(); setFeedback(); return; }
       const next = [...items];
-      perform(() => commit(next, previous, '顺序已自动保存'));
+      perform(() => commit(next, previous, orderMessage));
     },
     onKeyMove(id, delta) {
       const from = items.findIndex(item => item.id === id), to = from + delta;
@@ -163,7 +178,7 @@ export function mountFilmStills(container, { store, filmId }) {
       if (from < 0 || to < 0 || to >= count) return;
       const next = [...items], [item] = next.splice(from, 1); next.splice(to, 0, item);
       perform(async () => {
-        await commit(next, items, '顺序已自动保存');
+        await commit(next, items, orderMessage);
         [...grid.querySelectorAll('[data-still-open]')].find(node => node.dataset.stillOpen === id)?.focus({ preventScroll: true });
       });
     }
@@ -188,7 +203,7 @@ export function mountFilmStills(container, { store, filmId }) {
     const id = row.dataset.stillItem;
     if (trigger.matches('[data-still-open]')) {
       if (sorter.suppressesClick() || sorting) { event.preventDefault(); return; }
-      closeMenus(); viewer = openStillViewer(container.closest('.detail-overlay'), items, items.findIndex(item => item.id === id), trigger); return;
+      closeMenus(); viewer = openStillViewer(container.closest('.detail-overlay') || document.body, items, items.findIndex(item => item.id === id), trigger); return;
     }
     if (trigger.matches('[data-still-more]')) {
       const menu = row.querySelector('.stills-item-menu'), wasOpen = !menu.hidden;
@@ -206,7 +221,9 @@ export function mountFilmStills(container, { store, filmId }) {
   container.addEventListener('keydown', event => {
     if (event.key === 'Escape' && grid.querySelector('.stills-item-menu:not([hidden])')) { event.preventDefault(); event.stopPropagation(); closeMenus(true); }
   }, options);
-  load();
+  if (draft?.initialItems) {
+    items = [...draft.initialItems]; loading = false; draw();
+  } else load();
   return {
     whenIdle() { sorter.cancel(); return pending || Promise.resolve(true); },
     destroy() { alive = false; sorter.destroy(); lifetime.abort(); clearTimeout(feedbackTimer); viewer?.close(); }

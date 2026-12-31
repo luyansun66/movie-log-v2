@@ -1,9 +1,10 @@
-import { escapeHTML, icon } from './dom.js?v=20261230-154';
-import { posterSourceDataUrl, posterStyle } from './poster.js?v=20261230-154';
-import { openPosterCrop } from './poster-crop.js?v=20261230-154';
-import { formatCalendarDate, releaseDateLabel } from './release-date.js?v=20261230-154';
-import { mountGlassButton } from './liquid-glass-button.js?v=20261230-154';
-import { doubanAutofillValues, doubanImageProxyUrl, doubanApiOrigin, getDoubanMovie, searchDouban } from './douban.js?v=20261230-154';
+import { escapeHTML, icon } from './dom.js?v=20261231-156';
+import { posterSourceDataUrl, posterStyle } from './poster.js?v=20261231-156';
+import { openPosterCrop } from './poster-crop.js?v=20261231-156';
+import { formatCalendarDate, releaseDateLabel } from './release-date.js?v=20261231-156';
+import { mountGlassButton } from './liquid-glass-button.js?v=20261231-156';
+import { mountFilmStills } from './film-stills.js?v=20261231-156';
+import { doubanAutofillValues, doubanImageProxyUrl, doubanApiOrigin, getDoubanMovie, searchDouban } from './douban.js?v=20261231-156';
 
 const id = prefix => prefix + '-' + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36));
 const today = () => {
@@ -123,9 +124,12 @@ function optionalCardMarkup(step, title, placeholder, body, attributes = '') {
 
 let posterDraft = null;
 
-export function renderAddMovies(container, films, { onFirstViewing, onRewatch, onCancel, rewatchFilmId = null }) {
+export function renderAddMovies(container, films, { onFirstViewing, onRewatch, onCancel, rewatchFilmId = null, screenshotStore }) {
   if (posterDraft) { URL.revokeObjectURL(posterDraft.url); posterDraft = null; }
   let mode = rewatchFilmId ? 'rewatch' : 'first';
+  const newFilmId = id('film');
+  const drafts = new Map();
+  let gallery;
   let cropOpen = false;
   let posterLoadToken = 0;
   let requestController = null;
@@ -173,8 +177,8 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
         '</div>';
     const modeSwitch = isRewatch ? '<button class="subtle-link" type="button" data-switch-first>添加一部新电影</button>' : '';
     const searchPanel = isRewatch ? '' : filmSearchMarkup();
-    const archiveCard = isRewatch ? '' : optionalCardMarkup('03', '影片档案', '外文原名 · 导演 · 主演 · 电影类型 · 国家 / 地区 · 上映时间', archiveFieldsMarkup(), ' data-archive-card');
-    const placeCard = optionalCardMarkup('04', '同行与地点', '同行人 · 观看地点', companionsFieldsMarkup());
+    const archiveCard = isRewatch ? '' : optionalCardMarkup('04', '影片档案', '外文原名 · 导演 · 主演 · 电影类型 · 国家 / 地区 · 上映时间', archiveFieldsMarkup(), ' data-archive-card');
+    const placeCard = optionalCardMarkup(isRewatch ? '04' : '05', '同行与地点', '同行人 · 观看地点', companionsFieldsMarkup());
     container.innerHTML = '<section class="screen form-screen">' +
       (isRewatch ? '<div class="form-top"><div><h1>记录一次重看</h1></div></div>' : '') +
       '<form data-film-form>' +
@@ -188,6 +192,7 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
           cardHead('02', 'reflection-card-heading', '观影感悟') +
           reflectionFieldMarkup() +
         '</section>' +
+        '<section data-film-stills aria-labelledby="stills-card-heading"></section>' +
         archiveCard +
         placeCard +
         '<div class="form-actions"><p class="form-error" role="alert" aria-live="polite"></p><button class="glass-button form-submit" type="submit"><span>保存观影记录</span></button></div>' +
@@ -195,6 +200,26 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
     syncPosterDraft();
     mountGlassButton(container.querySelector('.form-submit'));
     const form = container.querySelector('[data-film-form]');
+    const submit = form.querySelector('.form-submit');
+    const choice = form.querySelector('#rewatch-film');
+    const mountGallery = () => {
+      gallery?.destroy();
+      const filmId = choice?.value || newFilmId;
+      gallery = mountFilmStills(form.querySelector('[data-film-stills]'), {
+        filmId, store: screenshotStore,
+        draft: {
+          heading: cardHead('03', 'stills-card-heading', '影片画面'),
+          initialItems: drafts.get(filmId) ?? (isRewatch ? undefined : []),
+          onChange: items => drafts.set(filmId, items),
+          onBusy(locked) {
+            submit.disabled = locked;
+            if (choice) choice.disabled = locked;
+          }
+        }
+      });
+    };
+    mountGallery();
+    choice?.addEventListener('change', mountGallery);
 
     container.querySelector('[data-switch-first]')?.addEventListener('click', () => { mode = 'first'; rewatchFilmId = null; draw(); });
     const ratingController = container.querySelector('[data-rating-controller]');
@@ -524,11 +549,14 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
     });
     form.addEventListener('submit', async event => {
       event.preventDefault();
+      if (submit.disabled || form.inert) return;
       const data = values(form); const error = container.querySelector('.form-error');
       error.textContent = '';
-      const viewing = { id: id('viewing'), filmId: data.filmId || id('film'), watchedOn: data.watchedOn, createdAt: new Date().toISOString(), rating: data.rating || undefined, place: data.place || undefined, companions: data.companions || undefined, reflection: data.reflection || undefined };
+      const viewing = { id: id('viewing'), filmId: data.filmId || newFilmId, watchedOn: data.watchedOn, createdAt: new Date().toISOString(), rating: data.rating || undefined, place: data.place || undefined, companions: data.companions || undefined, reflection: data.reflection || undefined };
+      const screenshots = drafts.get(viewing.filmId);
+      form.inert = true;
       try {
-        if (isRewatch) { await onRewatch(data.filmId, viewing); return; }
+        if (isRewatch) { await onRewatch(data.filmId, viewing, screenshots); return; }
         if (cropOpen) return;
         const title = data.title.trim(); if (!title) throw new Error('请填写片名');
         const draft = posterDraft;
@@ -539,10 +567,17 @@ export function renderAddMovies(container, films, { onFirstViewing, onRewatch, o
         if (data.releaseDate) film.releaseDate = data.releaseDate;
         else if (data.year) film.year = data.year;
         if (posterDataUrl) { film.posterDataUrl = posterDataUrl; film.posterFocalPoint = draft.focal; }
-        await onFirstViewing(film, viewing);
-      } catch (cause) { error.textContent = cause.message || '保存失败，请重试'; }
+        await onFirstViewing(film, viewing, screenshots);
+      } catch (cause) {
+        error.textContent = cause.name === 'QuotaExceededError' ? '存储空间不足，请减少图片或清理空间后重试' : cause.message || '保存失败，请重试';
+      } finally { form.inert = false; }
     });
   };
   if (mode === 'rewatch' && !films.length) mode = 'first';
   draw();
+  return () => {
+    requestController?.abort();
+    gallery?.destroy();
+    drafts.clear();
+  };
 }

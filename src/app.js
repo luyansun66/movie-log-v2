@@ -1,8 +1,8 @@
-import { createArchiveStore } from './store.js?v=20261230-154';
-import { orderedFilms } from './model.js?v=20261230-154';
-import { createNavigation, createNavigationState } from './navigation.js?v=20261230-154';
-import { renderPosterWall } from './poster-wall.js?v=20261230-154';
-import { homeScreenMarkup } from './home-screen.js?v=20261230-154';
+import { createArchiveStore } from './store.js?v=20261231-156';
+import { orderedFilms } from './model.js?v=20261231-156';
+import { createNavigation, createNavigationState } from './navigation.js?v=20261231-156';
+import { renderPosterWall } from './poster-wall.js?v=20261231-156';
+import { homeScreenMarkup } from './home-screen.js?v=20261231-156';
 
 function lazyModule(loader) {
   let promise;
@@ -12,11 +12,11 @@ function lazyModule(loader) {
   };
 }
 
-const loadViewingCards = lazyModule(() => import('./viewing-cards.js?v=20261230-154'));
-const loadFilmDetail = lazyModule(() => import('./detail.js?v=20261230-154'));
-const loadAddMovies = lazyModule(() => import('./add-movies.js?v=20261230-154'));
-const loadLibrarySearch = lazyModule(() => import('./library-search.js?v=20261230-154'));
-const loadWallSnapshot = lazyModule(() => import('./wall-snapshot.js?v=20261230-154'));
+const loadViewingCards = lazyModule(() => import('./viewing-cards.js?v=20261231-156'));
+const loadFilmDetail = lazyModule(() => import('./detail.js?v=20261231-156'));
+const loadAddMovies = lazyModule(() => import('./add-movies.js?v=20261231-156'));
+const loadLibrarySearch = lazyModule(() => import('./library-search.js?v=20261231-156'));
+const loadWallSnapshot = lazyModule(() => import('./wall-snapshot.js?v=20261231-156'));
 
 const store = createArchiveStore();
 const appShell = document.querySelector('#app');
@@ -25,6 +25,7 @@ const overlayRoot = document.querySelector('#overlay-root');
 const toast = document.querySelector('#toast');
 let route = 'home';
 let selectedHistoryId = null;
+let historyView = null;
 let detailHandle = null;
 let detailOpening = false;
 let toastTimer;
@@ -36,8 +37,10 @@ let statsPage = null;
 let statsPageOpening = false;
 let posterWall = null;
 let snapshotDialog = null;
+let disposeAdd = null;
 
 function showToast(message) {
+  delete toast.dataset.wallHint;
   toast.textContent = message; toast.classList.add('visible'); clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.classList.remove('visible'), 2300);
 }
@@ -129,7 +132,7 @@ async function openStatsPage() {
   statsPageOpening = true;
   try {
     const [{ openStatsPagePanel }, { films, viewings }] = await Promise.all([
-      import('./stats-page.js?v=20261230-154'),
+      import('./stats-page.js?v=20261231-156'),
       loadLibraryData()
     ]);
     if (statsPage?.isOpen()) return;
@@ -225,6 +228,8 @@ async function showHome() {
   }
   if (!navigationState.isCurrent(requestId)) return;
   appShell.dataset.route = 'home';
+  historyView?.destroy(); historyView = null;
+  disposeAdd?.(); disposeAdd = null;
   viewRoot.innerHTML = homeScreenMarkup();
   posterWall = null;
   if (!films.length) return;
@@ -235,6 +240,7 @@ async function showHome() {
   try {
     if (!localStorage.getItem('mujian-wall-snapshot-hint') && films.some(film => film.posterDataUrl || film.posterUrl)) {
       showToast('再点一次「片库」，截取当前海报墙');
+      toast.dataset.wallHint = 'true';
       localStorage.setItem('mujian-wall-snapshot-hint', '1');
     }
   } catch { /* The hint is optional if storage is unavailable. */ }
@@ -249,8 +255,11 @@ async function showHistory(preferredId = selectedHistoryId) {
     ]);
     if (!navigationState.isCurrent(requestId)) return;
     appShell.dataset.route = 'history';
+    if (toast.dataset.wallHint) toast.classList.remove('visible');
+    disposeAdd?.(); disposeAdd = null;
     posterWall = null;
-    renderViewingCards(viewRoot, films, viewings, preferredId, {
+    historyView?.destroy();
+    historyView = renderViewingCards(viewRoot, films, viewings, preferredId, {
       onSelect: id => { selectedHistoryId = id || null; },
       onAdd: () => showAdd(),
       onOpen: openDetailFromPage,
@@ -273,7 +282,7 @@ async function showDetail(film, sourceElement) {
       film, viewings, sourceElement, root: overlayRoot, screenshotStore: store,
       onClose: () => {
         detailHandle = null;
-        if (refreshHistory && route === 'history') showHistory(film.id);
+        if (refreshHistory && route === 'history') showHistory(selectedHistoryId);
         if (librarySearch?.isOpen()) {
           librarySearch.setInert(false);
           if (refreshHistory) refreshLibrarySearch(film.id);
@@ -325,17 +334,20 @@ async function showAdd(rewatchFilmId = null) {
     const [{ renderAddMovies }, films] = await Promise.all([loadAddMovies(), store.listFilms()]);
     if (!navigationState.isCurrent(requestId)) return;
     appShell.dataset.route = 'add';
+    historyView?.destroy(); historyView = null;
     posterWall = null;
-    renderAddMovies(viewRoot, films, {
+    disposeAdd?.();
+    disposeAdd = renderAddMovies(viewRoot, films, {
+      screenshotStore: store,
       onCancel: () => navigate(returnRoute),
-      onFirstViewing: async (film, viewing) => {
+      onFirstViewing: async (film, viewing, screenshots) => {
         const existing = await store.listFilms();
         film.sortOrder = existing.reduce((max, item) => Math.max(max, Number(item.sortOrder) || 0), -1) + 1;
-        await store.saveFilmAndFirstViewing(film, viewing);
+        await store.saveFilmAndFirstViewing(film, viewing, screenshots);
         await showHome();
       },
-      onRewatch: async (filmId, viewing) => {
-        await store.saveViewing({ ...viewing, filmId });
+      onRewatch: async (filmId, viewing, screenshots) => {
+        await store.saveViewing({ ...viewing, filmId }, screenshots);
         await showHistory(filmId); showToast('观影记录已更新');
       },
       rewatchFilmId
@@ -347,7 +359,10 @@ async function showAdd(rewatchFilmId = null) {
 }
 
 function navigate(target) {
-  if (target === 'history') return showHistory();
+  if (target === 'history') {
+    if (route === 'history' && historyView) return historyView.goToLatest();
+    return showHistory(null);
+  }
   if (target === 'add') return showAdd();
   return showHome();
 }
@@ -374,7 +389,7 @@ function registerServiceWorker() {
       location.reload();
     });
   }
-  navigator.serviceWorker.register('./sw.js?v=20261230-154', { scope: './' })
+  navigator.serviceWorker.register('./sw.js?v=20261231-156', { scope: './' })
     .then(registration => registration.update())
     .catch(() => {});
 }

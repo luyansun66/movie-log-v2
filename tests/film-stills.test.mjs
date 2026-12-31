@@ -5,6 +5,27 @@ import { stillOutputSize } from '../src/film-stills-model.js';
 import { createArchiveStore } from '../src/store.js';
 const image = (id, filmId = 'f') => ({ id, filmId, width: 1920, height: 1080, dataUrl: 'data:image/jpeg;base64,YQ==', thumbnail: 'data:image/jpeg;base64,Yg==', hash: id, createdAt: '2026-01-01T00:00:00Z' });
 function storage() { const map = new Map(); return { getItem: k => map.get(k), setItem: (k,v) => map.set(k,v) }; }
+test('adding a film saves the viewing and ordered images together, or none on failure', async () => {
+  const localStorage = storage();
+  const store = createArchiveStore({ indexedDB: null, localStorage });
+  const film = { id: 'f', title: 'First' };
+  const viewing = { id: 'v', filmId: 'f', watchedOn: '2024-01-01' };
+  await assert.rejects(store.saveFilmAndFirstViewing(film, viewing, [image('a', 'other')]));
+  await assert.rejects(store.saveFilmAndFirstViewing(film, viewing, [image('a'), image('a')]));
+  const write = localStorage.setItem;
+  localStorage.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); };
+  await assert.rejects(store.saveFilmAndFirstViewing(film, viewing, [image('a')]));
+  localStorage.setItem = write;
+  assert.deepEqual(await store.listFilms(), []);
+  assert.deepEqual(await store.listViewings(), []);
+  assert.deepEqual(await store.listScreenshots('f'), []);
+  await store.saveFilmAndFirstViewing(film, viewing, [image('b'), image('a')]);
+  assert.deepEqual((await store.listScreenshots('f')).map(item => [item.id, item.sortOrder]), [['b', 0], ['a', 1]]);
+  await store.saveViewing({ ...viewing, id: 'v2' }, [image('a')]);
+  assert.deepEqual((await store.listScreenshots('f')).map(item => item.id), ['a']);
+  await store.saveViewing({ ...viewing, id: 'v3' });
+  assert.equal((await store.listScreenshots('f')).length, 1);
+});
 async function setup() { const localStorage = storage(); const store = createArchiveStore({ indexedDB: null, localStorage }); await store.saveFilmAndFirstViewing({ id: 'f', title: 'Film' }, { id:'v', filmId:'f', watchedOn:'2024-01-01' }); return {store, localStorage}; }
 test('film stills persist separately, keep manual order and survive metadata edits', async () => {
  const {store,localStorage} = await setup(); await store.saveScreenshots('f', [image('b'),image('a')]);

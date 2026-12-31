@@ -1,6 +1,6 @@
-import { normalizeFilm, normalizeViewing } from './model.js?v=20261230-154';
+import { normalizeFilm, normalizeViewing } from './model.js?v=20261231-156';
 
-import { normalizeStill, validateStillCollection } from './film-stills-model.js?v=20261230-154';
+import { normalizeStill, validateStillCollection } from './film-stills-model.js?v=20261231-156';
 
 export const MODERN_DB_NAME = 'mujian-modern-archive-v1';
 export const MODERN_FALLBACK_KEY = 'mujian-modern-archive-fallback-v1';
@@ -118,7 +118,7 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
     return highWater;
   }
 
-  async function saveNumberedFilm(film, viewing = null) {
+  async function saveNumberedFilm(film, viewing = null, stills = []) {
     const db = await database();
     if (!db) {
       const data = readFallback();
@@ -132,31 +132,43 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
         const viewingIndex = data.viewings.findIndex(item => item.id === viewing.id);
         if (viewingIndex < 0) data.viewings.push(viewing); else data.viewings[viewingIndex] = viewing;
       }
+      if (stills.length) {
+        data.screenshots.push(...stills);
+        validateStillCollection(data.screenshots);
+      }
       writeFallback(data);
       return saved;
     }
     const names = viewing ? ['films', 'viewings', 'settings'] : ['films', 'settings'];
+    if (stills.length) names.push('screenshots');
     const tx = db.transaction(names, 'readwrite');
     const done = transactionDone(tx);
-    const filmsStore = tx.objectStore('films');
-    const settingsStore = tx.objectStore('settings');
-    const allFilms = requestResult(filmsStore.getAll());
-    const counter = requestResult(settingsStore.get('archiveNumberCounter'));
-    const [existingFilms, setting] = await Promise.all([allFilms, counter]);
-    let highWater = Math.max(0, Number(setting?.value) || 0, ...existingFilms.map(item => Number(item.archiveNumber) || 0));
-    for (const item of [...existingFilms].sort(filmOrder)) {
-      if (Number.isInteger(item.archiveNumber) && item.archiveNumber > 0) continue;
-      item.archiveNumber = ++highWater;
-      filmsStore.put(item);
+    try {
+      const filmsStore = tx.objectStore('films');
+      const settingsStore = tx.objectStore('settings');
+      const allFilms = requestResult(filmsStore.getAll());
+      const counter = requestResult(settingsStore.get('archiveNumberCounter'));
+      const [existingFilms, setting] = await Promise.all([allFilms, counter]);
+      let highWater = Math.max(0, Number(setting?.value) || 0, ...existingFilms.map(item => Number(item.archiveNumber) || 0));
+      for (const item of [...existingFilms].sort(filmOrder)) {
+        if (Number.isInteger(item.archiveNumber) && item.archiveNumber > 0) continue;
+        item.archiveNumber = ++highWater;
+        filmsStore.put(item);
+      }
+      const current = existingFilms.find(item => item.id === film.id);
+      const saved = { ...film, archiveNumber: film.archiveNumber || current?.archiveNumber || ++highWater };
+      highWater = Math.max(highWater, saved.archiveNumber);
+      filmsStore.put(saved);
+      settingsStore.put({ key: 'archiveNumberCounter', value: highWater });
+      if (viewing) tx.objectStore('viewings').put(viewing);
+      for (const item of stills) tx.objectStore('screenshots').add(item);
+      await done;
+      return saved;
+    } catch (error) {
+      try { tx.abort(); } catch { /* Already aborted. */ }
+      await done.catch(() => {});
+      throw error;
     }
-    const current = existingFilms.find(item => item.id === film.id);
-    const saved = { ...film, archiveNumber: film.archiveNumber || current?.archiveNumber || ++highWater };
-    highWater = Math.max(highWater, saved.archiveNumber);
-    filmsStore.put(saved);
-    settingsStore.put({ key: 'archiveNumberCounter', value: highWater });
-    if (viewing) tx.objectStore('viewings').put(viewing);
-    await done;
-    return saved;
   }
 
   async function migrateFilmNumbers() {
@@ -206,6 +218,51 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
     };
   }
 
+  function orderedStills(filmId, input) {
+    if (!Array.isArray(input)) throw new Error('截图列表无效');
+    const items = input.map((item, index) => normalizeStill({ ...item, sortOrder: index }));
+    validateStillCollection(items);
+    if (items.some(item => item.filmId !== filmId)) throw new Error('截图必须属于当前影片');
+    return items;
+  }
+
+  async function writeScreenshots(filmId, input, viewing = null) {
+    const items = orderedStills(filmId, input);
+    const db = await database();
+    if (!db) {
+      const data = readFallback();
+      if (!data.films.some(item => item.id === filmId)) throw new Error('找不到对应电影');
+      const others = data.screenshots.filter(item => item.filmId !== filmId);
+      validateStillCollection([...others, ...items]);
+      if (viewing) data.viewings = [...data.viewings.filter(item => item.id !== viewing.id), viewing];
+      writeFallback({ ...data, screenshots: [...others, ...items] });
+      return items;
+    }
+    const names = ['films', 'screenshots'];
+    if (viewing) names.push('viewings');
+    const tx = db.transaction(names, 'readwrite');
+    const done = transactionDone(tx);
+    try {
+      const shots = tx.objectStore('screenshots');
+      const [film, existing] = await Promise.all([
+        requestResult(tx.objectStore('films').get(filmId)),
+        requestResult(shots.index('filmId').getAll(filmId))
+      ]);
+      if (!film) throw new Error('找不到对应电影');
+      const collisions = await Promise.all(items.map(item => requestResult(shots.get(item.id))));
+      if (collisions.some(item => item && item.filmId !== filmId)) throw new Error('截图编号已被其他影片使用');
+      if (viewing) tx.objectStore('viewings').put(viewing);
+      for (const item of existing) if (item.filmId === filmId) shots.delete(item.id);
+      for (const item of items) shots.put(item);
+      await done;
+      return items;
+    } catch (error) {
+      try { tx.abort(); } catch { /* Already completed. */ }
+      await done.catch(() => {});
+      throw error;
+    }
+  }
+
   return {
     async listScreenshots(filmId) {
       const db = await database();
@@ -216,53 +273,22 @@ export function createArchiveStore({ indexedDB = globalThis.indexedDB, localStor
       await done;
       return items.sort((a,b) => a.sortOrder - b.sortOrder);
     },
-    async saveScreenshots(filmId, input) {
-      if (!Array.isArray(input)) throw new Error('截图列表无效');
-      const items = input.map((item, index) => normalizeStill({ ...item, sortOrder: index }));
-      validateStillCollection(items);
-      if (items.some(item => item.filmId !== filmId)) throw new Error('截图必须属于当前影片');
-      const db = await database();
-      if (!db) {
-        const data = readFallback();
-        if (!data.films.some(item => item.id === filmId)) throw new Error('找不到对应电影');
-        const others = data.screenshots.filter(item => item.filmId !== filmId);
-        validateStillCollection([...others, ...items]);
-        writeFallback({ ...data, screenshots: [...others, ...items] });
-        return items;
-      }
-      const tx = db.transaction(['films', 'screenshots'], 'readwrite');
-      const done = transactionDone(tx);
-      try {
-        const shots = tx.objectStore('screenshots');
-        const [film, existing] = await Promise.all([
-          requestResult(tx.objectStore('films').get(filmId)),
-          requestResult(shots.index('filmId').getAll(filmId))
-        ]);
-        if (!film) throw new Error('找不到对应电影');
-        const collisions = await Promise.all(items.map(item => requestResult(shots.get(item.id))));
-        if (collisions.some(item => item && item.filmId !== filmId)) throw new Error('截图编号已被其他影片使用');
-        validateStillCollection(items);
-        for (const item of existing) if (item.filmId === filmId) shots.delete(item.id);
-        for (const item of items) shots.put(item);
-        await done;
-        return items;
-      } catch (error) {
-        try { tx.abort(); } catch { /* Already completed. */ }
-        await done.catch(() => {});
-        throw error;
-      }
-    },
+    saveScreenshots: (filmId, input) => writeScreenshots(filmId, input),
     async listFilms() { return migrateFilmNumbers(); },
     async listViewings() { return list('viewings'); },
     async saveFilm(input) { return saveNumberedFilm(normalizeFilm(input)); },
-    async saveFilmAndFirstViewing(filmInput, viewingInput) {
+    async saveFilmAndFirstViewing(filmInput, viewingInput, screenshots = []) {
       const film = normalizeFilm(filmInput);
       const viewing = normalizeViewing(viewingInput);
       if (film.id !== viewing.filmId) throw new Error('电影和首次观影记录必须对应');
-      return saveNumberedFilm(film, viewing);
+      return saveNumberedFilm(film, viewing, orderedStills(film.id, screenshots));
     },
-    async saveViewing(input) {
+    async saveViewing(input, screenshots) {
       const viewing = normalizeViewing(input);
+      if (screenshots !== undefined) {
+        await writeScreenshots(viewing.filmId, screenshots, viewing);
+        return viewing;
+      }
       const films = await list('films');
       if (!films.some(film => film.id === viewing.filmId)) throw new Error('找不到对应电影');
       return put('viewings', viewing);

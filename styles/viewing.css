@@ -5,7 +5,8 @@
 .history-stats-trigger:focus-visible { opacity: 1; }
 @media (hover: hover) { .history-stats-trigger:hover { opacity: 1; } }
 .history-screen .screen-header { padding-bottom: 8px; }
-.viewing-stage { display: grid; flex: 1; min-height: 420px; align-items: center; overflow: hidden; container-type: inline-size; }
+.history-screen:has(.history-scrubber)::before, .history-screen:has(.history-scrubber)::after { content: ''; flex: .65; }
+.viewing-stage { display: grid; flex: 1 0 auto; min-height: 420px; align-items: center; overflow: hidden; container-type: inline-size; }
 .viewing-track { display: flex; width: 100%; align-items: center; gap: 14px; padding: 34px calc(25cqw + 7px) 38px; overflow-x: auto; overflow-y: hidden; perspective: 900px; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x pan-y; }
 .viewing-track::-webkit-scrollbar { display: none; }
 .viewing-card { --flow-angle: 0deg; --flow-scale: 1; position: relative; flex: 0 0 calc(50cqw - 14px); display: block; min-width: 0; padding: 0; border: 0; border-radius: 28px; overflow: hidden; background: transparent; box-shadow: 0 4px 12px rgba(15,23,42,.08); color: var(--ink); text-align: left; cursor: pointer; scroll-snap-align: center; transform: rotateY(var(--flow-angle)) scale(var(--flow-scale)); transform-origin: center; backface-visibility: hidden; -webkit-tap-highlight-color: transparent; }
@@ -20,7 +21,19 @@
 .viewing-meta time { flex: 0 0 auto; }
 .viewing-meta__dot { flex: 0 0 auto; width: 2px; height: 2px; border-radius: 50%; background: #adb0b6; }
 .viewing-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.history-position { padding: 7px 0 3px; color: var(--muted); font-size: .74rem; text-align: center; font-variant-numeric: tabular-nums; }
+.history-scrubber { flex: none; width: min(92%, 432px); margin: 0 auto clamp(6px, 7svh - 34px, 48px); user-select: none; -webkit-user-select: none; }
+.history-arc { cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; border-radius: 16px; }
+.history-arc:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.history-arc[aria-disabled] { cursor: default; touch-action: auto; }
+.history-arc svg { display: block; width: 100%; pointer-events: none; }
+.history-ticks { stroke: #969ba5; stroke-width: 1.35; }
+.history-needle { color: #007aff; stroke: currentColor; stroke-width: 2; }
+.history-needle circle { stroke: none; fill: currentColor; transition: r 120ms ease-out; }
+.history-arc.is-held { cursor: grabbing; }
+.history-arc.is-held circle { r: 4px; }
+.history-position { margin-top: -4px; color: #737780; font-size: 12px; font-weight: 400; line-height: 21px; word-spacing: 2px; text-align: center; font-variant-numeric: tabular-nums; }
+.history-position strong { font-size: 14px; font-weight: 500; color: #2d3036; }
+@media (prefers-contrast: more) { .history-ticks { stroke: #4c525e; } .history-needle { color: #0056ba; } }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .viewing-glass { background: rgba(255,255,255,.86); } }
 @media (max-height: 700px) { .viewing-stage { min-height: 360px; } }
 @media (prefers-reduced-motion: reduce) { .viewing-track { scroll-behavior: auto; } }

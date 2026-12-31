@@ -2,7 +2,8 @@
 export function attachStillSorting(grid, { disabled, onStart, onMove, onEnd, onKeyMove }) {
   const lifetime = new AbortController();
   const options = { signal: lifetime.signal };
-  const scroller = grid.closest('.detail-overlay') || document.scrollingElement;
+  const overlay = grid.closest('.detail-overlay');
+  const shell = grid.closest('.app-shell');
   let press = null, timer = null, frame = 0, suppressUntil = 0;
 
   function finish(cancelled = false) {
@@ -24,6 +25,7 @@ export function attachStillSorting(grid, { disabled, onStart, onMove, onEnd, onK
   }
   function autoScroll() {
     if (!press?.active) return;
+    const scroller = overlay || (shell && getComputedStyle(shell).overflowY === 'auto' ? shell : document.scrollingElement);
     const rect = scroller.getBoundingClientRect();
     const toolbar = scroller.querySelector('.detail-toolbar');
     const top = Math.max(0, rect.top) + (toolbar?.getBoundingClientRect().height || 0) + 48;

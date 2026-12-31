@@ -1,5 +1,5 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261230-153';
-import { reorderIds } from './gestures.js?v=20261230-153';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261230-154';
+import { reorderIds } from './gestures.js?v=20261230-154';
 
 // Freeze the geometry before opening a modal or waiting for images to decode.
 export function readWallFrame(grid, films, viewport) {
@@ -17,6 +17,16 @@ export function readWallFrame(grid, films, viewport) {
   return { width, height, tiles };
 }
 
+const EDGE_SCROLL_TOP = 84;
+const EDGE_SCROLL_BOTTOM = 164;
+const EDGE_SCROLL_MAX_SPEED = 720;
+
+export function edgeScrollIntent(y, height, topZone = EDGE_SCROLL_TOP, bottomZone = EDGE_SCROLL_BOTTOM) {
+  if (y < topZone) return { direction: -1, intensity: Math.max(.15, Math.min(1, 1 - Math.max(0, y) / topZone)) };
+  if (height - y < bottomZone) return { direction: 1, intensity: Math.max(.15, Math.min(1, 1 - (height - y) / bottomZone)) };
+  return { direction: 0, intensity: 0 };
+}
+
 export function renderPosterWall(container, films, { onOpen, onOrder }) {
   let order = films.map(film => film.id);
   let original = [...order];
@@ -27,6 +37,13 @@ export function renderPosterWall(container, films, { onOpen, onOrder }) {
   let suppressClick = false;
   let holdX = 0;
   let holdY = 0;
+  let activePointerId = null;
+  let pointerX = 0;
+  let pointerY = 0;
+  let autoScrollFrame = 0;
+  let autoScrollDirection = 0;
+  let autoScrollIntensity = 0;
+  let autoScrollTime = 0;
   const byId = new Map(films.map(film => [film.id, film]));
   const draw = () => {
     const tiles = order.map(id => {
@@ -42,6 +59,13 @@ export function renderPosterWall(container, films, { onOpen, onOrder }) {
     editing = true; original = [...order]; selected = id || order[0] || null; draw();
     container.querySelector('[data-film-id="' + CSS.escape(selected || '') + '"]')?.focus({ preventScroll: true });
   };
+  const stopAutoScroll = () => {
+    if (autoScrollFrame) cancelAnimationFrame(autoScrollFrame);
+    autoScrollFrame = 0;
+    autoScrollDirection = 0;
+    autoScrollIntensity = 0;
+    autoScrollTime = 0;
+  };
   const placeAfter = (fromId, toId) => {
     const from = order.indexOf(fromId); const to = order.indexOf(toId);
     if (from < 0 || to < 0 || from === to) return;
@@ -54,26 +78,105 @@ export function renderPosterWall(container, films, { onOpen, onOrder }) {
     container.querySelectorAll('.poster-tile--selected').forEach(el => el.classList.remove('poster-tile--selected'));
     moving.classList.add('poster-tile--selected');
   };
-  const cancel = () => { const focusId = selected || original[0]; order = [...original]; editing = false; selected = null; draw(); container.querySelector('[data-film-id="' + CSS.escape(focusId || '') + '"]')?.focus({ preventScroll: true }); };
-  const save = async () => { const focusId = selected || order[0]; await onOrder(order); editing = false; selected = null; draw(); container.querySelector('[data-film-id="' + CSS.escape(focusId || '') + '"]')?.focus({ preventScroll: true }); };
+  const moveDraggedTo = (x, y) => {
+    if (!dragged) return;
+    const target = document.elementsFromPoint(x, y)
+      .map(element => element.closest('[data-film-id]'))
+      .find(element => element && element.dataset.filmId !== dragged);
+    if (target) placeAfter(dragged, target.dataset.filmId);
+  };
+  const autoScrollStep = now => {
+    autoScrollFrame = 0;
+    if (!dragged || !autoScrollDirection) return;
+    const elapsed = autoScrollTime ? Math.min(40, now - autoScrollTime) : 16;
+    autoScrollTime = now;
+    window.scrollBy(0, autoScrollDirection * EDGE_SCROLL_MAX_SPEED * autoScrollIntensity * elapsed / 1000);
+    moveDraggedTo(pointerX, pointerY);
+    autoScrollFrame = requestAnimationFrame(autoScrollStep);
+  };
+  const updateAutoScroll = y => {
+    if (!dragged) return;
+    const viewport = window.visualViewport;
+    const intent = edgeScrollIntent(y - (viewport?.offsetTop || 0), viewport?.height || window.innerHeight);
+    autoScrollDirection = intent.direction;
+    autoScrollIntensity = intent.intensity;
+    if (!autoScrollDirection) {
+      stopAutoScroll();
+      return;
+    }
+    if (!autoScrollFrame) {
+      autoScrollTime = 0;
+      autoScrollFrame = requestAnimationFrame(autoScrollStep);
+    }
+  };
+  const finishInteraction = event => {
+    if (event && activePointerId !== event.pointerId) return;
+    clearTimeout(holdTimer); holdTimer = null;
+    const moving = dragged ? container.querySelector('[data-film-id="' + CSS.escape(dragged) + '"]') : null;
+    if (moving && activePointerId !== null) {
+      try { moving.releasePointerCapture(activePointerId); } catch { /* Already released. */ }
+    }
+    container.querySelector('.is-dragging')?.classList.remove('is-dragging');
+    dragged = null;
+    activePointerId = null;
+    stopAutoScroll();
+  };
+  const cancel = () => {
+    finishInteraction();
+    const focusId = selected || original[0];
+    order = [...original]; editing = false; selected = null; draw();
+    container.querySelector('[data-film-id="' + CSS.escape(focusId || '') + '"]')?.focus({ preventScroll: true });
+  };
+  const save = async () => {
+    finishInteraction();
+    const focusId = selected || order[0];
+    await onOrder(order); editing = false; selected = null; draw();
+    container.querySelector('[data-film-id="' + CSS.escape(focusId || '') + '"]')?.focus({ preventScroll: true });
+  };
   draw();
   container.addEventListener('pointerdown', event => {
     const tile = event.target.closest('[data-film-id]');
-    if (!tile || event.button > 0) return;
+    if (!tile || event.button > 0 || event.isPrimary === false) return;
     const id = tile.dataset.filmId;
+    activePointerId = event.pointerId;
+    pointerX = event.clientX; pointerY = event.clientY;
+    if (editing) {
+      suppressClick = false;
+      selected = id;
+      dragged = id;
+      container.querySelectorAll('.poster-tile--selected').forEach(el => el.classList.remove('poster-tile--selected'));
+      tile.classList.add('poster-tile--selected', 'is-dragging');
+      try { tile.setPointerCapture(event.pointerId); } catch { /* Pointer capture can be unavailable. */ }
+      return;
+    }
     holdX = event.clientX; holdY = event.clientY;
     suppressClick = false;
-    holdTimer = setTimeout(() => { suppressClick = true; enterEdit(id); dragged = id; tile.classList.add('is-dragging'); }, 480);
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+      holdTimer = null;
+      if (editing) return;
+      suppressClick = true;
+      enterEdit(id);
+    }, 480);
   });
   container.addEventListener('pointermove', event => {
-    if (holdTimer && Math.hypot(event.clientX - holdX, event.clientY - holdY) > 12 && !editing) { clearTimeout(holdTimer); holdTimer = null; }
+    if (event.pointerId !== activePointerId) return;
+    pointerX = event.clientX; pointerY = event.clientY;
+    if (holdTimer && Math.hypot(event.clientX - holdX, event.clientY - holdY) > 12) {
+      clearTimeout(holdTimer); holdTimer = null;
+      suppressClick = true;
+      activePointerId = null;
+      return;
+    }
     if (!editing || !dragged) return;
-    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-film-id]');
-    if (target && target.dataset.filmId !== dragged) placeAfter(dragged, target.dataset.filmId);
+    moveDraggedTo(event.clientX, event.clientY);
+    updateAutoScroll(event.clientY);
   });
-  const endPointer = () => { clearTimeout(holdTimer); holdTimer = null; container.querySelector('.is-dragging')?.classList.remove('is-dragging'); dragged = null; };
-  container.addEventListener('pointerup', endPointer);
-  container.addEventListener('pointercancel', endPointer);
+  container.addEventListener('pointerup', finishInteraction);
+  container.addEventListener('pointercancel', finishInteraction);
+  container.addEventListener('touchmove', event => {
+    if (editing) event.preventDefault();
+  }, { passive: false });
   container.addEventListener('contextmenu', event => {
     if (event.target.closest('[data-film-id]')) event.preventDefault();
   });

@@ -1,11 +1,11 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261230-153';
-import { openNewViewingSheet } from './detail-editor.js?v=20261230-153';
-import { releaseDateInputValue, releaseDateLabel } from './release-date.js?v=20261230-153';
-import { localDateString, newestViewingFirst, oldestViewingFirst } from './model.js?v=20261230-153';
-import { posterSourceDataUrl, posterStyle } from './poster.js?v=20261230-153';
-import { openPosterCrop } from './poster-crop.js?v=20261230-153';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261230-154';
+import { openNewViewingSheet } from './detail-editor.js?v=20261230-154';
+import { releaseDateInputValue, releaseDateLabel } from './release-date.js?v=20261230-154';
+import { localDateString, newestViewingFirst, oldestViewingFirst } from './model.js?v=20261230-154';
+import { posterSourceDataUrl, posterStyle } from './poster.js?v=20261230-154';
+import { openPosterCrop } from './poster-crop.js?v=20261230-154';
 
-import { mountFilmStills } from './film-stills.js?v=20261230-153';
+import { mountFilmStills } from './film-stills.js?v=20261230-154';
 
 const joined = value => Array.isArray(value) ? value.filter(Boolean).join('、') : String(value || '').trim();
 const listValues = value => (Array.isArray(value) ? value : String(value || '').split(/[,，、\n]/)).map(item => String(item).trim()).filter(Boolean);

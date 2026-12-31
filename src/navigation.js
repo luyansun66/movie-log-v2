@@ -1,4 +1,4 @@
-import { navIcon } from './dom.js?v=20261230-153';
+import { navIcon } from './dom.js?v=20261230-154';
 
 export const NAV_ITEMS = [
   { route: 'home', label: '片库', icon: 'library' },
@@ -42,7 +42,7 @@ export function createNavigation({ root, onNavigate }) {
   const loadLens = () => {
     if (lens || lensLoading) return;
     lensLoading = true;
-    import('./liquid-glass-lens.js?v=20261230-153')
+    import('./liquid-glass-lens.js?v=20261230-154')
       .then(({ createLiquidGlassLens }) => {
         lensLoading = false;
         if (!root.isConnected) return;

@@ -4,7 +4,9 @@
 .poster-tile:active > img { transform: scale(.97); }
 .poster-placeholder { display: block; width: 100%; height: 100%; background: radial-gradient(ellipse at 30% 10%, #ffffff, transparent 65%), linear-gradient(155deg, #eceef2, #d9dde5 72%); }
 .poster-tile--selected { z-index: 1; outline: 2px solid var(--accent-strong); outline-offset: -3px; }
-.poster-grid.is-editing .poster-tile { animation: edit-wiggle 180ms ease-in-out infinite alternate; }
+.poster-grid.is-editing { touch-action: none; }
+.poster-grid.is-editing .poster-tile { animation: edit-wiggle 180ms ease-in-out infinite alternate; touch-action: none; }
+body:has(.poster-grid.is-editing) { touch-action: none; overscroll-behavior: none; }
 .poster-grid.is-editing .poster-tile:nth-child(even) { animation-delay: -130ms; }
 @keyframes edit-wiggle { from { transform: rotate(-.5deg) scale(.985); } to { transform: rotate(.5deg) scale(.985); } }
 .poster-tile.is-dragging { z-index: 3; opacity: .62; transform: scale(.94); }

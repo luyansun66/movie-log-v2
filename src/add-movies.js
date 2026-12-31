@@ -1,10 +1,10 @@
-import { escapeHTML, icon } from './dom.js?v=20261231-156';
-import { posterSourceDataUrl, posterStyle } from './poster.js?v=20261231-156';
-import { openPosterCrop } from './poster-crop.js?v=20261231-156';
-import { formatCalendarDate, releaseDateLabel } from './release-date.js?v=20261231-156';
-import { mountGlassButton } from './liquid-glass-button.js?v=20261231-156';
-import { mountFilmStills } from './film-stills.js?v=20261231-156';
-import { doubanAutofillValues, doubanImageProxyUrl, doubanApiOrigin, getDoubanMovie, searchDouban } from './douban.js?v=20261231-156';
+import { escapeHTML, icon } from './dom.js?v=20261231-157';
+import { posterSourceDataUrl, posterStyle } from './poster.js?v=20261231-157';
+import { openPosterCrop } from './poster-crop.js?v=20261231-157';
+import { formatCalendarDate, releaseDateLabel } from './release-date.js?v=20261231-157';
+import { mountGlassButton } from './liquid-glass-button.js?v=20261231-157';
+import { mountFilmStills } from './film-stills.js?v=20261231-157';
+import { doubanAutofillValues, doubanImageProxyUrl, doubanApiOrigin, getDoubanMovie, searchDouban } from './douban.js?v=20261231-157';
 
 const id = prefix => prefix + '-' + (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2) + Date.now().toString(36));
 const today = () => {

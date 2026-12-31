@@ -1,4 +1,4 @@
-import { posterStyle } from './poster.js?v=20261231-156';
+import { posterStyle } from './poster.js?v=20261231-157';
 
 export function escapeHTML(value = '') {
   return String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);

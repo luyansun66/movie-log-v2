@@ -1,7 +1,7 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261231-156';
-import { mountHistoryScrubber } from './history-scrubber.js?v=20261231-156';
-import { projectHistory } from './model.js?v=20261231-156';
-import { rubberband, swipeStep } from './gestures.js?v=20261231-156';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261231-157';
+import { mountHistoryScrubber } from './history-scrubber.js?v=20261231-157';
+import { projectHistory } from './model.js?v=20261231-157';
+import { rubberband, swipeStep } from './gestures.js?v=20261231-157';
 
 function shortDate(value) {
   const [year, month, day] = value.split('-').map(Number);
@@ -32,7 +32,7 @@ export function viewingCardMarkup(film, index, clone = false) {
 export function renderViewingCards(container, films, viewings, selectedFilmId, { onOpen, onAdd, onSelect, onStats }) {
   const history = projectHistory(films, viewings);
   const cardsMarkup = history.map((film, index) => viewingCardMarkup(film, index)).join('');
-  const statsButton = '<button class="history-stats-trigger" id="history-stats-trigger" type="button" data-history-stats aria-label="观影统计与日历" aria-haspopup="dialog" aria-expanded="false"><img class="history-stats-trigger__icon" src="./assets/clapperboard-reel-logo-gray.svg?v=20261231-156" alt="" aria-hidden="true" width="26" height="26" draggable="false"></button>';
+  const statsButton = '<button class="history-stats-trigger" id="history-stats-trigger" type="button" data-history-stats aria-label="观影统计与日历" aria-haspopup="dialog" aria-expanded="false"><img class="history-stats-trigger__icon" src="./assets/clapperboard-reel-logo-gray.svg?v=20261231-157" alt="" aria-hidden="true" width="26" height="26" draggable="false"></button>';
   container.innerHTML = '<section class="screen history-screen" aria-label="观影记录">' + statsButton +
     (history.length ? '<div class="viewing-stage"><div class="viewing-track" aria-label="左右滑动浏览电影">' + cardsMarkup + '</div></div><div class="history-scrubber"></div>' : '<div class="empty-state"><span class="empty-mark">' + icon('history') + '</span><h2>这里会记下你的观影时刻</h2><p>添加一部电影和首次观看记录，之后随时回来回顾。</p><button class="primary-button" type="button" data-empty-add>＋ 添加电影</button></div>') + '</section>';
   const emptyAdd = container.querySelector('[data-empty-add]');

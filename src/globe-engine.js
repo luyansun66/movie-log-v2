@@ -7,8 +7,8 @@ import {
   mesh,
   WORLD_TOPOLOGY,
   NUMERIC_TO_ALPHA2
-} from './globe-deps.js?v=20261231-156';
-import { FALLBACK_COUNTRY_CENTROIDS } from './globe-fallback-centroids.js?v=20261231-156';
+} from './globe-deps.js?v=20261231-157';
+import { FALLBACK_COUNTRY_CENTROIDS } from './globe-fallback-centroids.js?v=20261231-157';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / 180;

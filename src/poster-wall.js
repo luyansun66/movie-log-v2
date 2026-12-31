@@ -1,5 +1,5 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261231-156';
-import { reorderIds } from './gestures.js?v=20261231-156';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261231-157';
+import { reorderIds } from './gestures.js?v=20261231-157';
 
 // Freeze the geometry before opening a modal or waiting for images to decode.
 export function readWallFrame(grid, films, viewport) {

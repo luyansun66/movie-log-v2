@@ -1,6 +1,6 @@
-import { normalizeFilm, normalizeViewing } from './model.js?v=20261231-156';
+import { normalizeFilm, normalizeViewing } from './model.js?v=20261231-157';
 
-import { normalizeStill, validateStillCollection } from './film-stills-model.js?v=20261231-156';
+import { normalizeStill, validateStillCollection } from './film-stills-model.js?v=20261231-157';
 
 export const MODERN_DB_NAME = 'mujian-modern-archive-v1';
 export const MODERN_FALLBACK_KEY = 'mujian-modern-archive-fallback-v1';

@@ -6,6 +6,7 @@
 @media (hover: hover) { .history-stats-trigger:hover { opacity: 1; } }
 .history-screen .screen-header { padding-bottom: 8px; }
 .history-screen:has(.history-scrubber)::before, .history-screen:has(.history-scrubber)::after { content: ''; flex: .65; }
+.viewing-stage, .history-scrubber { position: relative; top: clamp(6px, 4svh - 16px, 18px); }
 .viewing-stage { display: grid; flex: 1 0 auto; min-height: 420px; align-items: center; overflow: hidden; container-type: inline-size; }
 .viewing-track { display: flex; width: 100%; align-items: center; gap: 14px; padding: 34px calc(25cqw + 7px) 38px; overflow-x: auto; overflow-y: hidden; perspective: 900px; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x pan-y; }
 .viewing-track::-webkit-scrollbar { display: none; }

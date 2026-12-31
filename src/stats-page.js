@@ -1,9 +1,9 @@
-import { escapeHTML, filmPoster, icon } from './dom.js?v=20261231-157';
-import { formatCalendarDate } from './release-date.js?v=20261231-157';
-import { localDateString } from './model.js?v=20261231-157';
-import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261231-157';
-import { openGlobeExplorer } from './globe-explorer.js?v=20261231-157';
-import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261231-157';
+import { escapeHTML, filmPoster, icon } from './dom.js?v=20261231-158';
+import { formatCalendarDate } from './release-date.js?v=20261231-158';
+import { localDateString } from './model.js?v=20261231-158';
+import { COUNTRY_ALIASES, COUNTRY_LABELS } from './world-map-data.js?v=20261231-158';
+import { openGlobeExplorer } from './globe-explorer.js?v=20261231-158';
+import { createGlobeRenderer, globeInitialRotation } from './globe-engine.js?v=20261231-158';
 import {
   availableYears,
   buildMonthGrid,
@@ -12,7 +12,7 @@ import {
   summarizeCountries,
   summarizePeriod,
   WEEKDAY_LABELS
-} from './statistics.js?v=20261231-157';
+} from './statistics.js?v=20261231-158';
 
 const pad = value => String(value).padStart(2, '0');
 const MONTH_NAMES = ['一月', '二月', '三月', '四月', '五月', '六月', '七月', '八月', '九月', '十月', '十一月', '十二月'];

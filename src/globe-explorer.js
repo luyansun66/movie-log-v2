@@ -1,14 +1,14 @@
-import { JOURNEY_COUNTRY_PREVIEW_COUNT, countryToggleMarkup, toggleCountryRows } from './journey-countries.js?v=20261231-162';
-import { escapeHTML, filmPoster } from './dom.js?v=20261231-162';
-import { releaseYear } from './statistics.js?v=20261231-162';
-import { filmstripArtworkMarkup, filmstripPosterStyle } from './filmstrip-artwork.js?v=20261231-162';
+import { JOURNEY_COUNTRY_PREVIEW_COUNT, countryToggleMarkup, toggleCountryRows } from './journey-countries.js?v=20261231-163';
+import { escapeHTML, filmPoster } from './dom.js?v=20261231-163';
+import { releaseYear } from './statistics.js?v=20261231-163';
+import { filmstripArtworkMarkup, filmstripPosterStyle } from './filmstrip-artwork.js?v=20261231-163';
 import {
   createGlobeRenderer,
   globeInitialRotation,
   globeRegionRotation,
   clampGlobeZoom,
   clampGlobeTilt
-} from './globe-engine.js?v=20261231-162';
+} from './globe-engine.js?v=20261231-163';
 
 const LABELS_KEY = 'mujian-globe-country-labels';
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';

@@ -87,6 +87,14 @@ try {
       await year.selectOption('2026');
       assert.equal(await rows.count(), 1);
       assert.equal(await expand.count(), 0);
+      for (const width of [320, 375, 393, 430, 768]) {
+        await page.setViewportSize({ width, height: 852 });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const track = await tilt.boundingBox();
+        const ratio = track.width / width;
+        assert.ok(ratio >= .76 && ratio <= .82, 'tilt slider width ' + track.width + ' at ' + width);
+        assert.ok(Math.abs(track.x + track.width / 2 - width / 2) < 1, 'centered tilt slider at ' + width);
+      }
       assert.deepEqual(errors, []);
       console.log(engine.name(), 'globe labels and country list passed');
     } finally { await browser.close(); }
